@@ -7,6 +7,7 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [Visual User Guide](USER_GUIDE.md)
 - [Features](#features)
 - [Tech Stack](#tech-stack)
 - [Architecture](#architecture)
@@ -27,7 +28,9 @@
 
 ## Overview
 
-**TBB App** (Toya Bumi Bersih) is a web-based facility-maintenance management platform designed to streamline operations for water treatment companies. The system enables administrators to manage client companies, store locations, and service contracts; generates QR codes that technicians scan on-site to log maintenance work; and provides clients with real-time visibility into their maintenance history and schedule.
+**TBB App** (Toya Bumi Bersih) helps water treatment teams coordinate filter maintenance across client locations. Administrators manage companies, branches, inventory, QR codes, and technician assignments. Technicians update their assigned work, and clients can open their branch details and follow up on service through feedback.
+
+The [visual user guide (Bahasa Indonesia)](USER_GUIDE.md) follows a browser simulation for all four roles, from creating and assigning a visit to finishing and deleting it. It also covers branch QR access, inventory, and the client feedback workflow.
 
 The mobile companion experience for technicians is located in the `tbb-mobile/` directory (React Native).
 
@@ -45,10 +48,10 @@ The mobile companion experience for technicians is located in the `tbb-mobile/` 
 | **QR Code — Store QR** | Per-store QR code generation and management |
 | **QR Scan History** | Audit trail of every QR code scan event |
 | **Maintenance Reports** | Create, review, approve, and reject maintenance reports; photo documentation; approval workflow |
-| **Maintenance Scheduling** | Schedule recurring or one-off maintenance jobs and assign to technicians |
+| **Maintenance Scheduling** | Create and assign maintenance visits, update their status, and filter the schedule |
 | **Inventory Management** | Track inventory items by type; consumption logging linked to maintenance |
 | **Feedback** | Clients and internal users can submit feedback |
-| **Dashboard & Reports** | Role-specific dashboards with charts (Recharts); export to PDF/Excel |
+| **Dashboard** | Role-specific navigation and example operational charts (Recharts) |
 
 ---
 
@@ -130,10 +133,10 @@ The application uses **Inertia.js** for the web frontend, which removes the need
 
 | Role | Key Capabilities |
 |---|---|
-| **super-admin** | Full access: companies, stores, users, feedback, all reports, system settings |
-| **admin** | Manage technicians, clients, contracts, QR codes, maintenance reports & schedules |
-| **technician** | Scan QR codes, submit maintenance reports, view & update assigned schedules, manage inventory |
-| **client** | View own maintenance history & schedule, submit maintenance requests, download reports |
+| **super-admin** | Manage companies, stores, accounts, schedules, inventory, QR codes, and feedback across companies |
+| **admin** | Manage schedules, stores, and inventory. Account administration, store QR access, and feedback moderation are company-scoped |
+| **technician** | View and update assigned schedules, work with inventory, and submit feedback when linked to a company |
+| **client** | Open branch details for their company and submit, view, or delete their own feedback |
 
 Permissions are managed through **Spatie Laravel-Permission** and seeded via `database/seeders/`.
 
