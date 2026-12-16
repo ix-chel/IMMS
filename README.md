@@ -32,7 +32,7 @@
 
 The [visual user guide (Bahasa Indonesia)](USER_GUIDE.md) follows a browser simulation for all four roles, from creating and assigning a visit to finishing and deleting it. It also covers branch QR access, inventory, and the client feedback workflow.
 
-The mobile companion experience for technicians is located in the `tbb-mobile/` directory (React Native).
+This repository contains the web application and its mobile API.
 
 ---
 
@@ -421,7 +421,6 @@ tbb-app/
 │   └── settings.php           # Settings routes
 ├── storage/                   # Logs, file uploads, compiled views
 ├── tests/                     # PHPUnit Feature & Unit tests
-├── tbb-mobile/                # React Native mobile app (technician client)
 ├── .env.example               # Environment template
 ├── .github/workflows/         # CI: tests.yml, lint.yml
 ├── composer.json
