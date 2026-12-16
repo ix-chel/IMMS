@@ -118,11 +118,17 @@ jobs:
       - name: Test index migration forward, backward and forward again
         env:
           DB_PORT: ${{ job.services.postgres.ports['5432'] }}
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           mkdir -p bootstrap/cache storage/framework/{cache,sessions,views} storage/logs
-          php artisan migrate --force
-          indexes=database/migrations/2025_08_02_000000_add_performance_indexes.php
-          php artisan migrate:rollback --step=1 --path="$indexes" --force
+          php artisan migrate --step --force
+          index_migration=2025_08_02_000000_add_performance_indexes
+          indexes="database/migrations/$index_migration.php"
+          index_batch=$(docker exec "$POSTGRES_CONTAINER" psql -XAt -U imms_ci -d imms_ci -v ON_ERROR_STOP=1 -c "SELECT batch FROM migrations WHERE migration = '$index_migration'")
+          test -n "$index_batch"
+          php artisan migrate:rollback --batch="$index_batch" --path="$indexes" --force
+          index_removed=$(docker exec "$POSTGRES_CONTAINER" psql -XAt -U imms_ci -d imms_ci -v ON_ERROR_STOP=1 -c "SELECT to_regclass('filter_qrs_status_index') IS NULL")
+          test "$index_removed" = t
           php artisan migrate --path="$indexes" --force
           php artisan db:seed --class=RolesAndPermissionsSeeder --force
       - name: Restore the backup into an empty database and verify data and constraints
@@ -133,7 +139,7 @@ jobs:
           docker exec "$POSTGRES_CONTAINER" pg_dump -U imms_ci -Fc imms_ci > "$RUNNER_TEMP/imms.dump"
           docker exec "$POSTGRES_CONTAINER" createdb -U imms_ci imms_restore
           docker exec -i "$POSTGRES_CONTAINER" pg_restore -U imms_ci --exit-on-error -d imms_restore < "$RUNNER_TEMP/imms.dump"
-          docker exec "$POSTGRES_CONTAINER" psql -X -U imms_ci -d imms_restore -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -U imms_ci -d imms_restore -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF (SELECT count(*) FROM roles) <> 4 OR to_regclass('filter_qrs_status_index') IS NULL

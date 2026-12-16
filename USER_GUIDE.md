@@ -1,246 +1,98 @@
-# Panduan Pengguna TBB App
+# Panduan visual IMMS
 
-## Daftar Isi
-1. [Panduan Super Admin](#panduan-super-admin)
-2. [Panduan Admin](#panduan-admin)
-3. [Panduan Teknisi](#panduan-teknisi)
-4. [Panduan Client](#panduan-client)
+IMMS (Toya Bumi Bersih) membantu tim menjadwalkan dan mencatat perawatan perangkat filtrasi air di cabang pelanggan. Admin menghubungkan cabang dan teknisi lewat jadwal kunjungan. Teknisi memperbarui hasil pekerjaan. Klien dapat membuka profil cabangnya dan menyampaikan masukan yang ditindaklanjuti admin.
 
-## Panduan Super Admin
+Panduan ini merekam simulasi Chrome dengan akun, cabang, dan inventori fiktif di basis data SQLite lokal. Untuk menyiapkan aplikasi sendiri, ikuti [panduan instalasi](INSTALLATION_GUIDE.md).
 
-### 1. Login dan Keamanan
-1. Akses aplikasi melalui browser: `https://your-domain.com`
-2. Masuk dengan email dan kata sandi akun super-admin yang dibuat saat instalasi.
-3. Ganti password setelah login pertama kali
-4. Aktifkan 2FA untuk keamanan tambahan
+- [Hak akses web](#hak-akses-web)
+- [1. Masuk](#1-masuk)
+- [2. Super-admin menyiapkan data master](#2-super-admin-menyiapkan-data-master)
+- [3. Admin menugaskan kunjungan](#3-admin-menugaskan-kunjungan)
+- [4. Teknisi mengerjakan penugasan](#4-teknisi-mengerjakan-penugasan)
+- [5. Klien dan admin menindaklanjuti feedback](#5-klien-dan-admin-menindaklanjuti-feedback)
+- [6. Admin menghapus jadwal uji](#6-admin-menghapus-jadwal-uji)
+- [QR dan laporan maintenance](#qr-dan-laporan-maintenance)
 
-### 2. Manajemen Admin
-1. Tambah Admin Baru:
-   - Klik menu "Admin Management"
-   - Klik tombol "Add New Admin"
-   - Isi form dengan data lengkap
-   - Set permission level
-   - Klik "Save"
+## Hak akses web
 
-2. Edit Admin:
-   - Cari admin di daftar
-   - Klik icon edit
-   - Update informasi yang diperlukan
-   - Klik "Save"
+| Peran | Jadwal maintenance | Akses operasional dan data |
+| --- | --- | --- |
+| `super-admin` | Buat, lihat, edit, dan hapus seluruh jadwal. | Kelola perusahaan, cabang, akun, inventori, dan QR. Moderasi feedback lintas perusahaan. |
+| `admin` | Buat, lihat, edit, dan hapus seluruh jadwal. | Buat dan edit perusahaan. Kelola cabang, QR filter, dan inventori. Pengelolaan akun, QR cabang, dan moderasi feedback mengikuti cakupan perusahaan admin. |
+| `technician` | Lihat dan edit jadwal yang ditugaskan ke akun sendiri. | Baca inventori dan ubah stok item yang sudah terkait cabang. Kebijakan juga mengizinkan tambah inventori, tetapi formulir web terkendala pilihan cabang. Dapat mengirim feedback bila terhubung ke perusahaan. |
+| `client` | Menu dan rute jadwal tidak tersedia. | Lihat detail cabang perusahaannya melalui tautan atau QR yang sesuai. Kirim, baca, dan hapus feedback sendiri. Balasan dan status ditangani admin. |
 
-3. Nonaktifkan Admin:
-   - Cari admin di daftar
-   - Klik icon status
-   - Konfirmasi perubahan
+Akses di atas mengikuti [rute web](routes/web.php) dan [kebijakan akses](app/Policies). Pendaftaran mandiri tidak menetapkan peran atau perusahaan secara otomatis. Akun demo pada panduan ini sudah memiliki peran dan asosiasi perusahaan yang diperlukan.
 
-### 3. Manajemen Sistem
-1. Konfigurasi Sistem:
-   - Klik menu "System Settings"
-   - Atur parameter sistem
-   - Set batasan dan aturan
-   - Klik "Save"
+## 1. Masuk
 
-2. Backup Database:
-   - Klik menu "System Maintenance"
-   - Pilih "Database Backup"
-   - Set jadwal backup
-   - Klik "Start Backup"
+Buka halaman **Masuk**, isi email dan kata sandi akun, lalu klik **Masuk**. Nama dan peran aktif tampil di aplikasi. Angka dan grafik pada dashboard menggunakan data contoh yang didefinisikan di [kode dashboard](resources/js/pages/dashboard.tsx). Gunakan daftar pada modul terkait untuk memeriksa hasil tindakan demo. [Lihat dashboard super-admin](docs/images/alur-kerja/02-super-admin-dashboard.png).
 
-3. Log Sistem:
-   - Klik menu "System Logs"
-   - Lihat aktivitas sistem
-   - Filter berdasarkan jenis
-   - Export log jika diperlukan
+![Formulir masuk IMMS](docs/images/alur-kerja/01-masuk.png)
 
-### 4. Laporan Master
-1. Laporan Keseluruhan:
-   - Klik menu "Master Reports"
-   - Pilih jenis laporan
-   - Filter berdasarkan periode
-   - Klik "Generate"
+## 2. Super-admin menyiapkan data master
 
-2. Analisis Performa:
-   - Lihat dashboard performa
-   - Analisis metrik utama
-   - Export laporan analisis
+1. Buka **Pengguna & Akses** untuk memeriksa peran dan perusahaan akun. Di simulasi, Arif adalah admin, Dimas teknisi, dan Sari klien.
+2. Dari **Perusahaan**, tambahkan perusahaan. Setelah menyimpan, aplikasi membuka formulir tambah cabang dengan perusahaan tersebut sudah terpilih. Isi formulir jika ingin sekaligus membuat cabang.
+3. Dari daftar perusahaan, buka **Edit** untuk memperbarui data. Simulasi menambahkan kata “Barat” pada nama perusahaan uji, lalu menghapus perusahaan tersebut melalui konfirmasi **Ya, Hapus**. Penghapusan perusahaan tersedia bagi super-admin.
+4. Jalankan alur jadwal seperti pada langkah 3–6. Super-admin juga berhasil membuat, membuka, mengubah catatan, dan menghapus jadwal uji terpisah untuk teknisi pembanding.
 
-## Panduan Admin
+![Super-admin memeriksa akun dan peran](docs/images/alur-kerja/02-super-admin-pengguna.png)
 
-### 1. Login dan Keamanan
-1. Akses aplikasi melalui browser: `https://your-domain.com`
-2. Login dengan kredensial yang diberikan
-3. Ganti password setelah login pertama kali
+![Perusahaan uji setelah perubahan nama](docs/images/alur-kerja/03-super-admin-perusahaan.png)
 
-### 2. Manajemen Teknisi
-1. Tambah Teknisi:
-   - Klik menu "Technician Management"
-   - Klik "Add New Technician"
-   - Isi data lengkap teknisi
-   - Set area kerja
-   - Klik "Save"
+## 3. Admin menugaskan kunjungan
 
-2. Assign Tugas:
-   - Pilih teknisi
-   - Klik "Assign Task"
-   - Pilih lokasi dan jenis tugas
-   - Set deadline
-   - Klik "Save"
+1. Masuk sebagai admin, buka **Jadwal Maintenance**, lalu pilih **Tambah Jadwal**.
+2. Pilih **Cabang Demo Kemayoran**, tetapkan **Dimas Teknisi**, isi waktu kunjungan, dan masukkan instruksi pemeriksaan tekanan air serta penggantian cartridge. Pemilihan teknisi bersifat opsional ketika jadwal dibuat. Tetapkan teknisi agar jadwal muncul di akunnya.
+3. Simpan dan pastikan kartu kunjungan muncul dengan status **Terjadwal**. Daftar admin juga memperlihatkan **Cabang Demo Pembanding**. Gunakan filter cabang, teknisi, status, atau rentang tanggal untuk menyaring daftar.
+4. Buka **Edit Jadwal** untuk mengubah penugasan, waktu, catatan, atau status, lalu simpan. Pada simulasi, admin menambahkan catatan setelah pekerjaan diselesaikan teknisi.
 
-### 3. Manajemen Client
-1. Tambah Client:
-   - Klik menu "Client Management"
-   - Klik "Add New Client"
-   - Isi data perusahaan
-   - Set layanan
-   - Klik "Save"
+Pada browser dengan zona waktu Asia/Jakarta, daftar menampilkan pukul 16.00 untuk jadwal yang diisi pukul 09.00. Aplikasi menyimpan waktu formulir sebagai UTC dan menampilkan waktu kartu dalam zona waktu browser.
 
-2. Kelola Kontrak:
-   - Pilih client
-   - Klik "Contract Management"
-   - Buat/edit kontrak
-   - Set periode layanan
-   - Klik "Save"
+![Admin mengisi jadwal dan memilih teknisi](docs/images/alur-kerja/04-admin-buat-jadwal.png)
 
-### 4. Manajemen QR Code
-1. Generate QR Code:
-   - Klik menu "QR Codes"
-   - Klik "Generate New"
-   - Pilih lokasi client
-   - Klik "Generate"
+![Daftar jadwal admin menampilkan dua penugasan](docs/images/alur-kerja/05-admin-daftar-jadwal.png)
 
-2. Cetak QR Code:
-   - Pilih QR Code
-   - Klik "Print"
-   - Pilih format
-   - Klik "Print"
+## 4. Teknisi mengerjakan penugasan
 
-### 5. Laporan
-1. Laporan Teknisi:
-   - Klik menu "Reports"
-   - Pilih "Technician Reports"
-   - Filter berdasarkan periode
-   - Klik "Generate"
+1. Masuk sebagai Dimas, lalu buka **Jadwal Maintenance**. Daftar menampilkan kunjungan Kemayoran. Penugasan milik teknisi pembanding tidak muncul dan tautan editnya ditolak.
+2. Buka **Edit Jadwal**. Untuk menandai pekerjaan selesai, pilih **Selesai**, isi waktu selesai aktual dan catatan hasil, lalu simpan. Periksa kembali status pada kartu jadwal.
+3. Buka **Inventori Sparepart**, cari **Cartridge Sedimen Demo**, lalu pilih **Edit Stok**. Simulasi menyimpan pengurangan stok dari 12 menjadi 11 pcs pada item yang sudah terkait ke cabang.
 
-2. Laporan Client:
-   - Pilih "Client Reports"
-   - Filter berdasarkan client
-   - Export dalam format PDF/Excel
+Tombol **Tambah Jadwal** dan ikon hapus dapat muncul di layar teknisi. Rute pembuatan dan penghapusan jadwal dibatasi ke admin dan super-admin. Untuk inventori, formulir tambah hanya menawarkan **Gudang Pusat ( Umum )** pada pengujian, sedangkan server mewajibkan cabang. [Lihat validasi pada browser](docs/images/alur-kerja/15-inventori-validasi-cabang.png).
 
-## Panduan Teknisi
+![Teknisi melihat jadwal yang ditugaskan ke akunnya](docs/images/alur-kerja/06-teknisi-jadwal-ditugaskan.png)
 
-### 1. Login dan Keamanan
-1. Akses aplikasi mobile: `https://your-domain.com/mobile`
-2. Login dengan kredensial yang diberikan
-3. Ganti password setelah login pertama kali
+![Teknisi mengisi waktu dan catatan penyelesaian](docs/images/alur-kerja/07-teknisi-selesaikan-jadwal.png)
 
-### 2. Scan QR Code
-1. Buka Aplikasi:
-   - Buka aplikasi TBB di smartphone
-   - Login dengan kredensial
+![Teknisi mengubah stok cartridge menjadi 11 pcs](docs/images/alur-kerja/08-teknisi-edit-inventori.png)
 
-2. Scan QR Code:
-   - Klik icon scan
-   - Arahkan kamera ke QR Code
-   - Tunggu proses scan selesai
+## 5. Klien dan admin menindaklanjuti feedback
 
-### 3. Input Laporan
-1. Isi Form Maintenance:
-   - Pilih jenis maintenance
-   - Isi detail pekerjaan
-   - Upload foto sebelum/sesudah
-   - Klik "Submit"
+1. Masuk sebagai Sari. Buka tautan atau pindai QR cabang aktif milik perusahaannya. Simulasi membuka tautan QR Kemayoran di browser dan diarahkan ke profil cabang. Akses jadwal dan detail cabang perusahaan lain menghasilkan HTTP 403.
+2. Dari dashboard, pilih **Kirim Feedback**. Pilih Kemayoran, pilih kategori **Saran Perbaikan**, isi pesan tentang tekanan air, lalu kirim. Buka **Feedback & Tiket** untuk melihat kiriman tersebut.
+3. Masuk sebagai Arif, buka **Feedback & Tiket**, lalu pilih ikon **Tanggapi feedback**. Pilih status **Selesai**, masukkan balasan, dan simpan.
+4. Kembali sebagai Sari. Pilih ikon **Lihat detail feedback** untuk membaca balasan dan status. Simulasi kemudian menghapus tiket uji dari daftar klien melalui ikon **Hapus feedback** dan konfirmasi **Ya, Hapus**. Klien tidak dapat membuka formulir moderasi.
 
-2. Update Status:
-   - Pilih tugas
-   - Update status (In Progress/Completed)
-   - Tambah catatan
-   - Klik "Update"
+![Klien melihat profil cabang setelah membuka tautan QR](docs/images/alur-kerja/09-klien-detail-cabang.png)
 
-### 4. Lihat Tugas
-1. Daftar Tugas:
-   - Buka menu "Tasks"
-   - Lihat tugas yang ditugaskan
-   - Filter berdasarkan status
+![Klien mengisi formulir feedback cabang](docs/images/alur-kerja/10-klien-kirim-feedback.png)
 
-2. Riwayat Tugas:
-   - Lihat riwayat tugas
-   - Filter berdasarkan periode
-   - Export laporan jika diperlukan
+![Admin mengisi balasan dan status penanganan](docs/images/alur-kerja/11-admin-tanggapi-feedback.png)
 
-## Panduan Client
+![Klien membaca balasan dan status feedback](docs/images/alur-kerja/12-klien-baca-balasan.png)
 
-### 1. Login dan Keamanan
-1. Akses aplikasi melalui browser: `https://your-domain.com/client`
-2. Login dengan kredensial yang diberikan
-3. Ganti password setelah login pertama kali
+## 6. Admin menghapus jadwal uji
 
-### 2. Lihat Status Maintenance
-1. Dashboard Client:
-   - Lihat status maintenance
-   - Lihat jadwal maintenance
-   - Lihat riwayat maintenance
+Dari **Jadwal Maintenance**, pilih ikon **Hapus jadwal** pada kartu Kemayoran. Cocokkan nama cabang di dialog, lalu pilih **Ya, Hapus**. Buka kembali daftar untuk memastikan kartu Kemayoran sudah hilang dan jadwal pembanding masih tampil. Untuk menjadikan jadwal batal tanpa menghapus riwayatnya, pilih status **Dibatalkan** melalui **Edit Jadwal**.
 
-2. Detail Maintenance:
-   - Klik maintenance yang dipilih
-   - Lihat detail pekerjaan
-   - Lihat foto dokumentasi
-   - Lihat catatan teknisi
+![Admin mengonfirmasi penghapusan jadwal Kemayoran](docs/images/alur-kerja/13-admin-konfirmasi-hapus-jadwal.png)
 
-### 3. Request Maintenance
-1. Buat Request:
-   - Klik "New Request"
-   - Pilih jenis maintenance
-   - Isi detail request
-   - Upload foto jika ada
-   - Klik "Submit"
+![Daftar setelah penghapusan hanya menampilkan jadwal pembanding](docs/images/alur-kerja/14-admin-jadwal-terhapus.png)
 
-2. Track Request:
-   - Lihat status request
-   - Lihat estimasi waktu
-   - Lihat teknisi yang ditugaskan
+## QR dan laporan maintenance
 
-### 4. Laporan
-1. Lihat Laporan:
-   - Klik menu "Reports"
-   - Pilih periode
-   - Lihat laporan maintenance
-   - Download PDF/Excel
-
-## Troubleshooting Umum
-
-### 1. Masalah Login
-1. Lupa Password:
-   - Klik "Forgot Password"
-   - Masukkan email
-   - Ikuti instruksi reset
-
-2. Akun Terkunci:
-   - Hubungi admin
-   - Minta reset password
-
-### 2. Masalah Aplikasi
-1. Aplikasi Lambat:
-   - Clear cache
-   - Refresh halaman
-   - Coba browser berbeda
-
-2. Error Loading:
-   - Periksa koneksi internet
-   - Refresh halaman
-   - Clear cache
-
-### 3. Masalah QR Code
-1. QR Code Tidak Terbaca:
-   - Pastikan kamera bersih
-   - Periksa pencahayaan
-   - Coba scan dari jarak berbeda
-
-2. QR Code Rusak:
-   - Hubungi admin
-   - Minta QR Code baru
-
-## Kontak Bantuan
-- Super Admin: superadmin@tbb.com
-- Admin: admin@tbb.com
-- IT Support: support@tbb.com
-- WhatsApp: +62xxx-xxxx-xxxx
+- **QR Cabang** digunakan sebagai pintu masuk ke detail lokasi. Dari **Cabang & Toko**, buka detail cabang lalu pilih **QR Cabang**. Pada demo, admin membuka daftar QR yang sudah disiapkan di basis data dan berhasil mengunduh label PNG. Klien membuka tautan dari kode yang sama. [Lihat daftar QR di browser](docs/images/alur-kerja/16-admin-qr-cabang.png).
+- **QR Code Filter** menghubungkan sebuah unit inventori bertipe filter dengan cabang. Admin berhasil membuat kode untuk cartridge demo, membuka detailnya, dan menghapus kode uji. Rute edit mengembalikan HTTP 500 karena halaman edit tidak tersedia. [Lihat daftar QR filter di browser](docs/images/alur-kerja/18-admin-qr-filter.png).
+- **Laporan Maintenance** ditujukan untuk mendokumentasikan kondisi perangkat, penggantian filter, dan foto pekerjaan. Super-admin dapat membuka formulir dari menu di dalam aplikasi. Membuka URL formulir langsung menghasilkan HTTP 500 pada build lokal. Pengiriman formulir juga menghasilkan HTTP 500 karena controller memanggil metode `submitReport()` yang tidak tersedia pada service. Teknisi dan admin menerima HTTP 403 saat membuka rute pembuatan laporan. [Lihat formulir laporan](docs/images/alur-kerja/17-formulir-laporan.png).
