@@ -11,13 +11,15 @@ class StoreQR extends Model
 {
     use HasFactory;
 
+    protected $table = 'store_qrs';
+
     protected $fillable = [
         'store_id',
         'qr_code',
         'qr_path',
         'scan_url',
         'generated_by',
-        'status'
+        'status',
     ];
 
     /**
@@ -35,12 +37,12 @@ class StoreQR extends Model
 
     public function scanHistories(): HasMany
     {
-        return $this->hasMany(QRScanHistory::class);
+        return $this->hasMany(QRScanHistory::class, 'store_qr_id');
     }
 
     public function maintenanceReports(): HasMany
     {
-        return $this->hasMany(MaintenanceReport::class);
+        return $this->hasMany(MaintenanceReport::class, 'store_qr_id');
     }
 
     public function getLastScanAttribute()
@@ -62,4 +64,4 @@ class StoreQR extends Model
     {
         $this->update(['status' => 'active']);
     }
-} 
+}

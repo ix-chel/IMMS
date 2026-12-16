@@ -13,34 +13,29 @@ interface NavUserProps {
 
 export function NavUser({ user }: NavUserProps) {
     const page = usePage<SharedData>();
-    const authUser = user || page.props.auth.user;
+    const authUser = user || page.props.auth?.user;
+    const roleName = page.props.auth?.role_name;
     const { state } = useSidebar();
     const isMobile = useIsMobile();
 
-    const userRoles = authUser?.roles || [];
-    const isAdmin = userRoles.includes('super-admin') || userRoles.includes('Admin');
+    if (!authUser) return null;
 
     return (
         <SidebarMenu>
             <SidebarMenuItem>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <SidebarMenuButton size="lg" className="text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent group">
-                            <UserInfo user={authUser} />
-                            {userRoles.length > 0 && (
-                                <span className="ml-2 text-xs text-muted-foreground">
-                                    {userRoles.join(', ')}
-                                </span>
-                            )}
-                            <ChevronsUpDown className="ml-auto size-4" />
+                        <SidebarMenuButton size="lg" className="group text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent">
+                            <UserInfo user={authUser} showEmail />
+                            <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                         className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
                         align="end"
-                        side={isMobile ? 'bottom' : state === 'collapsed' ? 'left' : 'bottom'}
+                        side={isMobile ? 'bottom' : state === 'collapsed' ? 'right' : 'top'}
                     >
-                        <UserMenuContent user={authUser} />
+                        <UserMenuContent user={authUser} roleName={roleName} />
                     </DropdownMenuContent>
                 </DropdownMenu>
             </SidebarMenuItem>

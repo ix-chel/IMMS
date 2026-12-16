@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Spatie\Permission\Models\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -120,12 +119,12 @@ class DashboardTest extends TestCase
                 ->has('menus', 4)
             );
 
-        // Technician should see limited menu items (4: Dashboard, Stores, Maintenance, Feedback)
+        // Technicians see Dashboard, Stores, Inventory and Feedback.
         $this->actingAs($technician)
             ->get('/dashboard')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('menus', 3)
+                ->has('menus', 4)
             );
 
         // Client should see very limited menu items (3: Dashboard, Maintenance, Feedback)

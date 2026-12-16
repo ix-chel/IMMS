@@ -1,18 +1,31 @@
-import { useForm } from '@inertiajs/react';
-import { FormEventHandler, useRef } from 'react';
-
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-import HeadingSmall from '@/components/heading-small';
-
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useForm } from '@inertiajs/react';
+import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
+import { FormEventHandler, useRef, useState } from 'react';
 
 export default function DeleteUser() {
     const passwordInput = useRef<HTMLInputElement>(null);
+    const [open, setOpen] = useState(false);
     const { data, setData, delete: destroy, processing, reset, errors, clearErrors } = useForm<Required<{ password: string }>>({ password: '' });
+
+    const closeModal = () => {
+        setOpen(false);
+        clearErrors();
+        reset();
+    };
+
+    const handleOpenChange = (nextOpen: boolean) => {
+        if (!nextOpen) {
+            closeModal();
+        } else {
+            setOpen(true);
+        }
+    };
 
     const deleteUser: FormEventHandler = (e) => {
         e.preventDefault();
@@ -25,36 +38,36 @@ export default function DeleteUser() {
         });
     };
 
-    const closeModal = () => {
-        clearErrors();
-        reset();
-    };
-
     return (
-        <div className="space-y-6">
-            <HeadingSmall title="Delete account" description="Delete your account and all of its resources" />
-            <div className="space-y-4 rounded-lg border border-red-100 bg-red-50 p-4 dark:border-red-200/10 dark:bg-red-700/10">
-                <div className="relative space-y-0.5 text-red-600 dark:text-red-100">
-                    <p className="font-medium">Warning</p>
-                    <p className="text-sm">Please proceed with caution, this cannot be undone.</p>
+        <Card className="border-destructive/30 bg-destructive/5">
+            <CardHeader>
+                <div className="flex items-center gap-2.5 text-destructive">
+                    <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+                    <CardTitle className="text-base">Zona Berbahaya — Hapus Akun</CardTitle>
                 </div>
-
-                <Dialog>
+                <CardDescription>
+                    Tindakan ini bersifat permanen. Seluruh data terkait akun Anda akan dihapus dan tidak dapat dipulihkan kembali.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                <Dialog open={open} onOpenChange={handleOpenChange}>
                     <DialogTrigger asChild>
-                        <Button variant="destructive">Delete account</Button>
+                        <Button variant="destructive">
+                            <Trash2 className="size-4" />
+                            <span>Hapus Akun</span>
+                        </Button>
                     </DialogTrigger>
-                    <DialogContent>
-                        <DialogTitle>Are you sure you want to delete your account?</DialogTitle>
-                        <DialogDescription>
-                            Once your account is deleted, all of its resources and data will also be permanently deleted. Please enter your password
-                            to confirm you would like to permanently delete your account.
-                        </DialogDescription>
-                        <form className="space-y-6" onSubmit={deleteUser}>
-                            <div className="grid gap-2">
-                                <Label htmlFor="password" className="sr-only">
-                                    Password
-                                </Label>
-
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Apakah Anda yakin ingin menghapus akun?</DialogTitle>
+                            <DialogDescription>
+                                Setelah akun dihapus, seluruh data dan akses Anda akan hilang secara permanen. Masukkan kata sandi Anda untuk
+                                mengonfirmasi penghapusan akun.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <form className="flex flex-col gap-5" onSubmit={deleteUser}>
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="password">Kata Sandi</Label>
                                 <Input
                                     id="password"
                                     type="password"
@@ -62,28 +75,26 @@ export default function DeleteUser() {
                                     ref={passwordInput}
                                     value={data.password}
                                     onChange={(e) => setData('password', e.target.value)}
-                                    placeholder="Password"
+                                    placeholder="Masukkan kata sandi Anda"
                                     autoComplete="current-password"
+                                    aria-invalid={Boolean(errors.password)}
                                 />
-
                                 <InputError message={errors.password} />
                             </div>
 
                             <DialogFooter className="gap-2">
-                                <DialogClose asChild>
-                                    <Button variant="secondary" onClick={closeModal}>
-                                        Cancel
-                                    </Button>
-                                </DialogClose>
-
-                                <Button variant="destructive" disabled={processing} asChild>
-                                    <button type="submit">Delete account</button>
+                                <Button type="button" variant="outline" onClick={closeModal} disabled={processing}>
+                                    Batal
+                                </Button>
+                                <Button type="submit" variant="destructive" disabled={processing}>
+                                    {processing && <Loader2 className="size-4 animate-spin" />}
+                                    <span>Hapus Akun Permanen</span>
                                 </Button>
                             </DialogFooter>
                         </form>
                     </DialogContent>
                 </Dialog>
-            </div>
-        </div>
+            </CardContent>
+        </Card>
     );
 }

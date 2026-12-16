@@ -9,48 +9,45 @@ class UserPolicy
 {
     use HandlesAuthorization;
 
+    public const ADMIN_ASSIGNABLE_ROLES = ['admin', 'technician', 'client'];
+
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['super-admin', 'admin']);
+        return $user->hasRole('super-admin') || ($user->hasRole('admin') && $user->company_id !== null);
     }
 
     public function view(User $user, User $model): bool
     {
-        return $user->hasAnyRole(['super-admin', 'admin']);
+        return $this->update($user, $model);
     }
 
     public function create(User $user): bool
     {
-        return $user->hasAnyRole(['super-admin', 'admin']);
+        return $this->viewAny($user);
+    }
+
+    public function assignRole(User $user, string $role): bool
+    {
+        return $user->hasRole('super-admin')
+            || ($this->create($user) && in_array($role, self::ADMIN_ASSIGNABLE_ROLES, true));
+    }
+
+    public function assignCompany(User $user, ?int $companyId): bool
+    {
+        return $user->hasRole('super-admin')
+            || ($this->create($user) && $user->company_id === $companyId);
     }
 
     public function update(User $user, User $model): bool
     {
-        // Super admin bisa update semua user
-        if ($user->hasRole('super-admin')) {
-            return true;
-        }
-
-        // Admin hanya bisa update user yang bukan super-admin
-        if ($user->hasRole('admin')) {
-            return !$model->hasRole('super-admin');
-        }
-
-        return false;
+        return $user->hasRole('super-admin')
+            || ($this->assignCompany($user, $model->company_id)
+                && $model->getRoleNames()->diff(self::ADMIN_ASSIGNABLE_ROLES)->isEmpty()
+                && $model->permissions()->doesntExist());
     }
 
     public function delete(User $user, User $model): bool
     {
-        // Super admin bisa hapus semua user kecuali dirinya sendiri
-        if ($user->hasRole('super-admin')) {
-            return $user->id !== $model->id;
-        }
-
-        // Admin hanya bisa hapus user yang bukan super-admin
-        if ($user->hasRole('admin')) {
-            return !$model->hasRole('super-admin');
-        }
-
-        return false;
+        return $user->id !== $model->id && $this->update($user, $model);
     }
-} 
+}

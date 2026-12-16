@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\Company;
+use App\Models\User;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules;
 use Spatie\Permission\Models\Role;
-use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class UserController extends Controller
 {
@@ -22,6 +26,11 @@ class UserController extends Controller
         $this->authorize('viewAny', User::class);
 
         $query = User::with(['roles', 'company']);
+
+        if (! $request->user()->hasRole('super-admin')) {
+            $query->where('company_id', $request->user()->company_id)
+                ->whereDoesntHave('roles', fn ($roles) => $roles->where('name', 'super-admin'));
+        }
 
         // Filter berdasarkan pencarian
         if ($request->search) {
@@ -62,24 +71,19 @@ class UserController extends Controller
         return Inertia::render('users/index', [
             'users' => $formattedUsers,
             'filters' => $request->only(['search', 'role', 'company_id']),
-            'roles' => Role::all()->map(fn ($role) => [
-                'value' => $role->name,
-                'label' => ucfirst($role->name),
-            ]),
-            'companies' => Company::orderBy('name')->get(['id', 'name']),
+            'roles' => $this->assignableRoles(),
+            'companies' => $this->assignableCompanies($request->user()),
         ]);
     }
 
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
         $this->authorize('create', User::class);
 
         return Inertia::render('users/create', [
-            'roles' => Role::all()->map(fn ($role) => [
-                'value' => $role->name,
-                'label' => ucfirst($role->name),
-            ]),
-            'companies' => Company::orderBy('name')->get(['id', 'name']),
+            'roles' => $this->assignableRoles(),
+            'companies' => $this->assignableCompanies($request->user()),
+            'defaultCompanyId' => $request->user()->hasRole('super-admin') ? null : $request->user()->company_id,
         ]);
     }
 
@@ -91,34 +95,34 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'role' => 'required|exists:roles,name',
-            'company_id' => 'nullable|exists:companies,id',
+            'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
+            'company_id' => 'nullable|integer|exists:companies,id',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'company_id' => $validated['company_id'],
-        ]);
+        $companyId = $this->authorizeAssignments($request->user(), $validated);
 
-        $user->assignRole($validated['role']);
+        DB::transaction(function () use ($validated, $companyId): void {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+                'company_id' => $companyId,
+            ]);
+            $user->assignRole($validated['role']);
+        });
 
         return redirect()->route('users.index')
             ->with('message', 'User berhasil dibuat.');
     }
 
-    public function edit(User $user): InertiaResponse
+    public function edit(Request $request, User $user): InertiaResponse
     {
         $this->authorize('update', $user);
 
         return Inertia::render('users/edit', [
             'user' => $user->load('roles'),
-            'roles' => Role::all()->map(fn ($role) => [
-                'value' => $role->name,
-                'label' => ucfirst($role->name),
-            ]),
-            'companies' => Company::orderBy('name')->get(['id', 'name']),
+            'roles' => $this->assignableRoles(),
+            'companies' => $this->assignableCompanies($request->user()),
         ]);
     }
 
@@ -128,25 +132,28 @@ class UserController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users,email,' . $user->id,
+            'email' => 'required|string|email|max:255|unique:users,email,'.$user->id,
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
-            'role' => 'required|exists:roles,name',
-            'company_id' => 'nullable|exists:companies,id',
+            'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
+            'company_id' => 'nullable|integer|exists:companies,id',
         ]);
 
-        $user->update([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'company_id' => $validated['company_id'],
-        ]);
+        DB::transaction(function () use ($request, $user, $validated): void {
+            $target = User::lockForUpdate()->findOrFail($user->id);
+            $this->authorize('update', $target);
+            $companyId = $this->authorizeAssignments($request->user(), $validated, $target);
 
-        if ($validated['password']) {
-            $user->update([
-                'password' => Hash::make($validated['password']),
+            $target->fill([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'company_id' => $companyId,
             ]);
-        }
-
-        $user->syncRoles([$validated['role']]);
+            if (! empty($validated['password'])) {
+                $target->password = Hash::make($validated['password']);
+            }
+            $target->save();
+            $target->syncRoles([$validated['role']]);
+        });
 
         return redirect()->route('users.index')
             ->with('message', 'User berhasil diperbarui.');
@@ -154,11 +161,41 @@ class UserController extends Controller
 
     public function destroy(User $user): RedirectResponse
     {
-        $this->authorize('delete', $user);
-
-        $user->delete();
+        DB::transaction(function () use ($user): void {
+            $target = User::lockForUpdate()->findOrFail($user->id);
+            $this->authorize('delete', $target);
+            $target->delete();
+        });
 
         return redirect()->route('users.index')
             ->with('message', 'User berhasil dihapus.');
     }
-} 
+
+    private function authorizeAssignments(User $actor, array $validated, ?User $target = null): ?int
+    {
+        $this->authorize('assignRole', [User::class, $validated['role']]);
+
+        $companyId = array_key_exists('company_id', $validated)
+            ? $validated['company_id']
+            : ($target ? $target->company_id : $actor->company_id);
+        $companyId = $companyId === null ? null : (int) $companyId;
+        $this->authorize('assignCompany', [User::class, $companyId]);
+
+        return $companyId;
+    }
+
+    private function assignableRoles(): Collection
+    {
+        return Role::where('guard_name', 'web')->get()
+            ->filter(fn (Role $role) => Gate::allows('assignRole', [User::class, $role->name]))
+            ->map(fn (Role $role) => ['value' => $role->name, 'label' => ucfirst($role->name)])
+            ->values();
+    }
+
+    private function assignableCompanies(User $actor): Collection
+    {
+        return Company::query()
+            ->when(! $actor->hasRole('super-admin'), fn ($companies) => $companies->whereKey($actor->company_id))
+            ->orderBy('name')->get(['id', 'name']);
+    }
+}

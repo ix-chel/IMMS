@@ -4,8 +4,11 @@ namespace App\Services;
 
 use App\Models\QRScanHistory;
 use App\Models\StoreQR;
+use App\Models\User;
 use App\Traits\LogsActivity;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class QRScanService
 {
@@ -14,36 +17,35 @@ class QRScanService
     /**
      * Process a QR code scan atomically.
      *
-     * Uses SELECT FOR UPDATE to prevent concurrent scans from racing, which could
-     * result in duplicate history entries or inconsistent last_scan_at timestamps.
+     * Lock the code so a status change and a scan cannot race.
      *
-     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException when QR not found or inactive
+     * @throws ModelNotFoundException when QR not found or inactive
      */
-    public function scan(string $qrCode, int $userId, ?string $notes = null): array
+    public function scan(string $qrCode, User $user, ?string $notes = null): array
     {
-        return DB::transaction(function () use ($qrCode, $userId, $notes) {
-            /** @var StoreQR $qr */
-            $qr = StoreQR::where('qr_code', $qrCode)
+        return DB::transaction(function () use ($qrCode, $user, $notes) {
+            $qr = StoreQR::with('store:id,name,company_id')->where('qr_code', $qrCode)
                 ->where('status', 'active')
-                ->lockForUpdate()   // Prevents race condition on concurrent scans
+                ->lockForUpdate()
                 ->firstOrFail();
+
+            Gate::forUser($user)->authorize('scan', $qr);
 
             $scan = QRScanHistory::create([
                 'store_qr_id' => $qr->id,
-                'user_id'     => $userId,
-                'scanned_at'  => now(),
-                'notes'       => $notes,
+                'user_id' => $user->id,
+                'scanned_at' => now(),
+                'notes' => $notes,
             ]);
 
             $this->logActivity('qr.scanned', [
                 'store_qr_id' => $qr->id,
-                'qr_code'     => $qrCode,
-                'scan_id'     => $scan->id,
+                'scan_id' => $scan->id,
             ]);
 
             return [
-                'store' => $qr->load('store')->store,
-                'scan'  => $scan,
+                'store' => $qr->store,
+                'scan' => $scan,
             ];
         });
     }
@@ -53,6 +55,7 @@ class QRScanService
         return $qr->scanHistories()
             ->with('scanner:id,name')
             ->latest('scanned_at')
-            ->paginate($perPage);
+            ->orderByDesc('id')
+            ->paginate($perPage)->withQueryString();
     }
 }

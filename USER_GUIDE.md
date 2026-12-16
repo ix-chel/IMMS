@@ -10,9 +10,7 @@
 
 ### 1. Login dan Keamanan
 1. Akses aplikasi melalui browser: `https://your-domain.com`
-2. Login dengan kredensial:
-   - Email: superadmin@tbb.com
-   - Password: [password yang diberikan]
+2. Masuk dengan email dan kata sandi akun super-admin yang dibuat saat instalasi.
 3. Ganti password setelah login pertama kali
 4. Aktifkan 2FA untuk keamanan tambahan
 
@@ -245,4 +243,4 @@
 - Super Admin: superadmin@tbb.com
 - Admin: admin@tbb.com
 - IT Support: support@tbb.com
-- WhatsApp: +62xxx-xxxx-xxxx 
+- WhatsApp: +62xxx-xxxx-xxxx

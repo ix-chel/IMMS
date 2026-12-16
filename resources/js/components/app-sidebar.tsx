@@ -1,86 +1,109 @@
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { type NavItem } from '@/types';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarHeader,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+} from '@/components/ui/sidebar';
+import { type NavGroup, type SharedData, type User } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { Building2, FileText, LayoutGrid, MessageSquare, Package, PersonStanding, QrCode, Store, Wrench } from 'lucide-react';
+import { Building2, CalendarClock, ClipboardCheck, LayoutDashboard, MessageSquare, Package, QrCode, Store, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import AppLogo from './app-logo';
 
-const iconMap: Record<string, any> = {
-    home: LayoutGrid,
-    'office-building': Building2,
-    store: Store,
-    cube: Package,
-    'wrench-screwdriver': Wrench,
-    'chat-bubble-left-right': MessageSquare,
-    'qr-code': QrCode,
-    'file-text': FileText,
-};
-
-const mainNavItems: NavItem[] = [
+const navGroupsConfig: NavGroup[] = [
     {
-        title: 'Dashboard',
-        href: '/dashboard',
-        icon: LayoutGrid,
+        title: 'Ringkasan',
+        items: [
+            {
+                title: 'Dashboard',
+                href: '/dashboard',
+                icon: LayoutDashboard,
+            },
+        ],
     },
     {
-        title: 'Companies',
-        href: '/companies',
-        icon: Building2,
+        title: 'Operasional & Servis',
+        items: [
+            {
+                title: 'Jadwal Maintenance',
+                href: '/schedules',
+                icon: CalendarClock,
+                roles: ['super-admin', 'admin', 'technician'],
+            },
+            {
+                title: 'Laporan Maintenance',
+                href: '/maintenancereport',
+                icon: ClipboardCheck,
+                roles: ['super-admin', 'admin'],
+            },
+            {
+                title: 'QR Code Filter',
+                href: '/FilterQR',
+                icon: QrCode,
+                roles: ['super-admin', 'admin'],
+            },
+            {
+                title: 'Inventori Sparepart',
+                href: '/inventory',
+                icon: Package,
+                roles: ['super-admin', 'admin', 'technician'],
+            },
+            {
+                title: 'Feedback & Tiket',
+                href: '/feedback',
+                icon: MessageSquare,
+            },
+        ],
     },
     {
-        title: 'Stores',
-        href: '/stores',
-        icon: Store,
-    },
-    {
-        title: 'Inventory',
-        href: '/inventory',
-        icon: Package,
-    },
-    {
-        title: 'QR Code',
-        href: '/FilterQR',
-        icon: QrCode,
-    },
-    {
-        title: 'Maintenance Reports',
-        href: '/maintenancereport',
-        icon: FileText,
-    },
-    {
-        title: 'Maintenance Schedule',
-        href: '/schedules',
-        icon: Wrench,
-    },
-    {
-        title: 'Feedback',
-        href: '/feedback',
-        icon: MessageSquare,
-    },
-    {
-        title: 'Users',
-        href: '/users',
-        icon: PersonStanding,
+        title: 'Data Master',
+        items: [
+            {
+                title: 'Perusahaan',
+                href: '/companies',
+                icon: Building2,
+                roles: ['super-admin', 'admin'],
+            },
+            {
+                title: 'Cabang & Toko',
+                href: '/stores',
+                icon: Store,
+                roles: ['super-admin', 'admin'],
+            },
+            {
+                title: 'Pengguna & Akses',
+                href: '/users',
+                icon: Users,
+                roles: ['super-admin', 'admin'],
+            },
+        ],
     },
 ];
 
 interface AppSidebarProps {
-    user?: any;
+    user?: User;
 }
 
 export function AppSidebar({ user }: AppSidebarProps) {
-    const { props } = usePage();
-    const currentPath = (props?.url as string) || '/';
+    const { props } = usePage<SharedData>();
+    const roleName = props.auth?.role_name ?? null;
 
-    // Update current state for menu items
-    const navItems = useMemo(() => {
-        return mainNavItems.map((item) => ({
-            ...item,
-            current: currentPath.startsWith(item.href),
-        }));
-    }, [currentPath]);
+    const filteredGroups = useMemo(() => {
+        return navGroupsConfig
+            .map((group) => ({
+                ...group,
+                items: group.items.filter((item) => {
+                    if (!item.roles || !roleName) return true;
+                    return item.roles.includes(roleName);
+                }),
+            }))
+            .filter((group) => group.items.length > 0);
+    }, [roleName]);
 
     return (
         <Sidebar collapsible="icon" variant="inset">
@@ -97,7 +120,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={navItems} />
+                <NavMain groups={filteredGroups} />
             </SidebarContent>
 
             <SidebarFooter>

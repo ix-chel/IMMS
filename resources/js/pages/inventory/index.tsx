@@ -1,226 +1,266 @@
-// resources/js/Pages/Inventory/Index.tsx
-import React from 'react';
-import { Link, Head, router } from '@inertiajs/react';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { PaginationBar } from '@/components/pagination-bar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { PaginatedData, PageProps, User } from '@/types';
-import { Package, Search, Filter, Plus, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { type BreadcrumbItem } from '@/types';
-import { useAppearance } from '@/hooks/use-appearance';
+import { type BreadcrumbItem, type PageProps, type PaginatedData } from '@/types';
+import { Head, Link, router } from '@inertiajs/react';
+import { AlertTriangle, MapPin, Package, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-// Definisikan tipe data spesifik (sesuaikan)
 interface InventoryData {
     id: number;
     name: string;
+    sku?: string | null;
+    type?: string | null;
+    unit?: string | null;
+    location?: string | null;
     quantity: number;
     low_stock_threshold: number | null;
-    lastUpdater: {
-        name: string;
-    } | null;
+    lastUpdater?: { name: string } | null;
 }
 
-// Definisikan Props
 interface IndexProps extends PageProps {
     inventoryItems: PaginatedData<InventoryData>;
-    filters: { search?: string; show_low_stock?: string }; // show_low_stock bisa jadi 'true'/'1'
+    filters: {
+        search?: string;
+        show_low_stock?: string;
+    };
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Inventori',
-        href: '/inventory',
-    },
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Inventori Sparepart', href: '/inventory' },
 ];
 
-export default function Index({ auth, inventoryItems, filters, flash }: IndexProps) {
-    const { appearance } = useAppearance();
-    const isDark = appearance === 'dark' || (appearance === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+export default function Index({ auth, inventoryItems, filters }: IndexProps) {
+    const [searchTerm, setSearchTerm] = useState(filters?.search || '');
+    const [showLowStock, setShowLowStock] = useState(Boolean(filters?.show_low_stock));
+    const [deleteTarget, setDeleteTarget] = useState<InventoryData | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const isFirstRender = useRef(true);
 
-    // State dan Handler Filter
-    const [searchTerm, setSearchTerm] = React.useState(filters.search || '');
-    const [showLowStock, setShowLowStock] = React.useState(!!filters.show_low_stock);
-
-    const applyFilters = () => {
-        router.get(route('inventory.index'), {
-            search: searchTerm || undefined,
-            show_low_stock: showLowStock ? '1' : undefined,
-        }, { preserveState: true, replace: true, preserveScroll: true });
-    }
-
-    // Debounce search
-    React.useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            if (searchTerm !== (filters.search || '')) {
-                applyFilters();
-            }
+    useEffect(() => {
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            router.get(
+                route('inventory.index'),
+                {
+                    search: searchTerm.trim() || undefined,
+                    show_low_stock: showLowStock ? '1' : undefined,
+                },
+                { preserveState: true, replace: true, preserveScroll: true },
+            );
         }, 300);
-        return () => clearTimeout(timeoutId);
-    }, [searchTerm]);
 
-    // Apply filter saat checkbox berubah
-    React.useEffect(() => {
-        if (showLowStock !== !!filters.show_low_stock) {
-            applyFilters();
-        }
-    }, [showLowStock]);
+        return () => clearTimeout(timer);
+    }, [searchTerm, showLowStock]);
 
-    const handleDelete = (itemId: number) => {
-        if (confirm('Apakah Anda yakin ingin menghapus item ini?')) {
-            router.delete(route('inventory.destroy', itemId), {
-                preserveScroll: true,
-            });
-        }
+    const hasFilters = Boolean(searchTerm || showLowStock);
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setShowLowStock(false);
+    };
+
+    const handleConfirmDelete = () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        router.delete(route('inventory.destroy', deleteTarget.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setIsDeleting(false);
+                setDeleteTarget(null);
+            },
+        });
     };
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Inventori" />
-            <div className="flex h-full flex-1 flex-col gap-6 p-6">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Daftar Inventori</h1>
-                        <p className={`${isDark ? 'text-gray-400' : 'text-gray-500'} mt-1`}>Kelola stok dan status inventori</p>
-                    </div>
-                    <Link
-                        href={route('inventory.create')}
-                        className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90"
-                    >
-                        <Plus className="w-5 h-5" />
-                        <span>Tambah Inventori</span>
-                    </Link>
-                </div>
+        <AppLayout user={auth?.user} breadcrumbs={breadcrumbs}>
+            <Head title="Inventori Sparepart" />
 
-                {/* Filter dan Pencarian */}
-                <div className="flex flex-col md:flex-row gap-4">
-                    <div className="relative flex-1">
-                        <Search className={`absolute left-3 top-1/2 transform -translate-y-1/2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`} />
-                        <input
-                            type="text"
-                            placeholder="Cari inventori..."
-                            className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                isDark 
-                                    ? 'bg-card text-card-foreground border-border' 
-                                    : 'bg-white text-gray-900 border-gray-200'
-                            }`}
+            <PageHeader
+                title="Inventori Sparepart & Media Filter"
+                description="Pantau ketersediaan membran RO, cartridge, media karbon, dan komponen pendukung perawatan."
+                actions={
+                    <Button asChild>
+                        <Link href={route('inventory.create')}>
+                            <Plus className="size-4" />
+                            <span>Tambah Barang</span>
+                        </Link>
+                    </Button>
+                }
+            />
+
+            {/* Search & Low Stock Toggle Bar */}
+            <Card className="py-4">
+                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="relative w-full sm:max-w-md">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            placeholder="Cari nama barang, SKU, atau lokasi..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
+                            className="pl-9"
                         />
                     </div>
-                    <div className="flex gap-2">
-                        <button 
-                            onClick={() => setShowLowStock(!showLowStock)}
-                            className={`flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-accent ${
-                                isDark 
-                                    ? 'border-border text-accent-foreground' 
-                                    : 'border-gray-200 text-gray-700'
-                            }`}
-                        >
-                            <Filter className="w-5 h-5" />
-                            <span>Stok Rendah</span>
-                        </button>
-                    </div>
-                </div>
 
-                {/* Daftar Inventori */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {inventoryItems.data.map((item) => (
-                        <div
-                            key={item.id}
-                            className={`rounded-xl shadow-sm border p-6 hover:shadow-md transition-shadow ${
-                                isDark 
-                                    ? 'bg-card text-card-foreground border-border' 
-                                    : 'bg-white text-gray-900 border-gray-200'
-                            }`}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            variant={showLowStock ? 'default' : 'outline'}
+                            size="sm"
+                            aria-pressed={showLowStock}
+                            onClick={() => setShowLowStock((prev) => !prev)}
                         >
-                            <div className="flex items-start gap-4">
-                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${
-                                    isDark ? 'bg-primary/20' : 'bg-blue-100'
-                                }`}>
-                                    <Package className={`w-6 h-6 ${isDark ? 'text-primary' : 'text-blue-600'}`} />
-                                </div>
-                                <div className="flex-1">
-                                    <div className="flex justify-between items-start">
-                                        <h3 className={`font-semibold ${isDark ? 'text-white' : 'text-gray-900'}`}>{item.name}</h3>
-                                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                                            item.low_stock_threshold && item.quantity <= item.low_stock_threshold
-                                                ? isDark ? 'bg-red-900/50 text-red-400' : 'bg-red-100 text-red-800'
-                                                : isDark ? 'bg-green-900/50 text-green-400' : 'bg-green-100 text-green-800'
-                                        }`}>
-                                            {item.quantity} unit
-                                        </span>
-                                    </div>
-                                    <div className="mt-4 space-y-3">
-                                        <div className="flex items-center gap-2">
-                                            {item.low_stock_threshold && item.quantity <= item.low_stock_threshold ? (
-                                                <AlertTriangle className="w-4 h-4 text-yellow-500" />
-                                            ) : (
-                                                <CheckCircle2 className="w-4 h-4 text-green-500" />
-                                            )}
-                                            <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                                Status: {item.low_stock_threshold && item.quantity <= item.low_stock_threshold ? 'Stok Rendah' : 'Stok Baik'}
-                                            </span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                                Terakhir Diperbarui: {item.lastUpdater?.name ?? 'N/A'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex justify-end mt-4 gap-2">
-                                <Link
-                                    href={route('inventory.edit', item.id)}
-                                    className={`text-sm font-medium ${
-                                        isDark ? 'text-primary hover:text-primary/90' : 'text-blue-600 hover:text-blue-700'
-                                    }`}
-                                >
-                                    Edit
+                            <AlertTriangle className="size-4" />
+                            <span>{showLowStock ? 'Menampilkan Stok Rendah' : 'Filter Stok Rendah'}</span>
+                        </Button>
+
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                                <RotateCcw className="size-3.5" />
+                                <span>Reset</span>
+                            </Button>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {inventoryItems.data.length === 0 ? (
+                <EmptyState
+                    icon={Package}
+                    title="Tidak ada item inventori"
+                    description={
+                        hasFilters
+                            ? 'Tidak ditemukan barang yang sesuai dengan filter pencarian atau stok rendah.'
+                            : 'Mulai catat stok sparepart, membran, dan media filter ke dalam inventori.'
+                    }
+                    action={
+                        hasFilters ? (
+                            <Button variant="outline" onClick={resetFilters}>
+                                Tampilkan Semua Barang
+                            </Button>
+                        ) : (
+                            <Button asChild>
+                                <Link href={route('inventory.create')}>
+                                    <Plus className="size-4" />
+                                    <span>Tambah Barang</span>
                                 </Link>
-                                <button
-                                    onClick={() => handleDelete(item.id)}
-                                    className={`text-sm font-medium ${
-                                        isDark ? 'text-destructive hover:text-destructive/90' : 'text-red-600 hover:text-red-700'
-                                    }`}
-                                >
-                                    Hapus
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                    {inventoryItems.data.length === 0 && (
-                        <div className={`col-span-full text-center py-8 ${
-                            isDark ? 'text-gray-400' : 'text-gray-500'
-                        }`}>
-                            Tidak ada item inventori ditemukan.
-                        </div>
-                    )}
-                </div>
+                            </Button>
+                        )
+                    }
+                />
+            ) : (
+                <>
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+                        {inventoryItems.data.map((item) => {
+                            const isLowStock =
+                                item.low_stock_threshold !== null && item.quantity <= item.low_stock_threshold;
 
-                {/* Pagination */}
-                {inventoryItems.links.length > 3 && (
-                    <div className="flex justify-center mt-6">
-                        <div className="flex items-center gap-2">
-                            {inventoryItems.links.map((link, index) => (
-                                <Link
-                                    key={index}
-                                    href={link.url || '#'}
-                                    className={`px-4 py-2 border rounded-lg ${
-                                        link.active
-                                            ? 'bg-primary text-primary-foreground'
-                                            : isDark
-                                                ? 'border-border text-accent-foreground hover:bg-accent'
-                                                : 'border-gray-200 text-gray-700 hover:bg-gray-50'
-                                    }`}
-                                    preserveScroll
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                    as={link.url === null ? 'span' : 'a'}
-                                />
-                            ))}
-                        </div>
+                            return (
+                                <Card
+                                    key={item.id}
+                                    className={`hover-lift flex flex-col justify-between ${isLowStock ? 'border-amber-500/40' : ''}`}
+                                >
+                                    <CardHeader className="pb-2">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <CardTitle className="truncate text-base">{item.name}</CardTitle>
+                                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                                    {item.sku && <span className="font-mono">SKU: {item.sku}</span>}
+                                                    {item.type && (
+                                                        <Badge variant="outline" className="text-[10px] capitalize">
+                                                            {item.type}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <Badge variant={isLowStock ? 'warning' : 'success'}>
+                                                {isLowStock ? 'Stok Menipis' : 'Tersedia'}
+                                            </Badge>
+                                        </div>
+                                    </CardHeader>
+
+                                    <CardContent className="flex flex-col gap-3 pb-2">
+                                        <div className="flex items-baseline justify-between rounded-lg bg-muted/35 px-3.5 py-2.5">
+                                            <span className="text-xs text-muted-foreground">Jumlah Stok</span>
+                                            <div className="text-right">
+                                                <span className="text-xl font-bold text-foreground">{item.quantity}</span>{' '}
+                                                <span className="text-xs font-medium text-muted-foreground">{item.unit || 'unit'}</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                                            {item.low_stock_threshold !== null && (
+                                                <div className="flex items-center justify-between">
+                                                    <span>Batas minimum:</span>
+                                                    <span className="font-medium text-foreground">
+                                                        {item.low_stock_threshold} {item.unit || 'unit'}
+                                                    </span>
+                                                </div>
+                                            )}
+                                            {item.location && (
+                                                <div className="flex items-center gap-1.5">
+                                                    <MapPin className="size-3.5 shrink-0 text-primary" />
+                                                    <span className="truncate">{item.location}</span>
+                                                </div>
+                                            )}
+                                            {item.lastUpdater?.name && (
+                                                <p className="pt-0.5 text-[11px]">Diperbarui oleh {item.lastUpdater.name}</p>
+                                            )}
+                                        </div>
+                                    </CardContent>
+
+                                    <CardFooter className="flex items-center justify-end gap-1.5 border-t border-border/60 pt-4">
+                                        <Button variant="outline" size="sm" asChild>
+                                            <Link href={route('inventory.edit', item.id)}>
+                                                <Pencil className="size-3.5" />
+                                                <span>Edit Stok</span>
+                                            </Link>
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                            onClick={() => setDeleteTarget(item)}
+                                            aria-label={`Hapus ${item.name}`}
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </Button>
+                                    </CardFooter>
+                                </Card>
+                            );
+                        })}
                     </div>
-                )}
-            </div>
+
+                    <PaginationBar
+                        links={inventoryItems.links}
+                        from={inventoryItems.from}
+                        to={inventoryItems.to}
+                        total={inventoryItems.total}
+                        prevUrl={inventoryItems.prev_page_url}
+                        nextUrl={inventoryItems.next_page_url}
+                    />
+                </>
+            )}
+
+            <ConfirmDeleteDialog
+                open={Boolean(deleteTarget)}
+                onOpenChange={(open) => !open && setDeleteTarget(null)}
+                title="Hapus Item Inventori?"
+                description={`Apakah Anda yakin ingin menghapus "${deleteTarget?.name}" dari daftar inventori?`}
+                isProcessing={isDeleting}
+                onConfirm={handleConfirmDelete}
+            />
         </AppLayout>
     );
 }

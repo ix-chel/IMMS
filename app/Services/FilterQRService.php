@@ -49,22 +49,23 @@ class FilterQRService
 
             Storage::makeDirectory('qrcodes');
 
-            $result = Builder::create()
-                ->writer(new PngWriter())
-                ->writerOptions([])
-                ->validateResult(false)
-                ->data($qrCode)
-                ->encoding(new Encoding('ISO-8859-1'))
-                ->errorCorrectionLevel(ErrorCorrectionLevel::High)
-                ->size(300)
-                ->margin(10)
-                ->roundBlockSizeMode(RoundBlockSizeMode::Margin)
-                ->foregroundColor(new Color(0, 0, 0))
-                ->backgroundColor(new Color(255, 255, 255))
-                ->labelText('Filter QR Code')
-                ->labelFont(new OpenSans(20))
-                ->labelAlignment(LabelAlignment::Center)
-                ->build();
+            // endroid/qr-code v6: configured via constructor named arguments (no fluent Builder::create())
+            $result = (new Builder(
+                writer: new PngWriter(),
+                writerOptions: [],
+                validateResult: false,
+                data: $qrCode,
+                encoding: new Encoding('ISO-8859-1'),
+                errorCorrectionLevel: ErrorCorrectionLevel::High,
+                size: 300,
+                margin: 10,
+                roundBlockSizeMode: RoundBlockSizeMode::Margin,
+                foregroundColor: new Color(0, 0, 0),
+                backgroundColor: new Color(255, 255, 255),
+                labelText: 'Filter QR Code',
+                labelFont: new OpenSans(20),
+                labelAlignment: LabelAlignment::Center,
+            ))->build();
 
             $filterQR = FilterQR::create(array_merge($data, [
                 'qr_code' => $qrCode,

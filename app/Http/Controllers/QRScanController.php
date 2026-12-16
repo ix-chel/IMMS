@@ -6,6 +6,7 @@ use App\Http\Requests\ScanQRRequest;
 use App\Models\StoreQR;
 use App\Services\QRScanService;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,43 +14,37 @@ use Illuminate\Routing\Controller;
 
 class QRScanController extends Controller
 {
-    use AuthorizesRequests, ApiResponseTrait;
+    use ApiResponseTrait, AuthorizesRequests;
 
     public function __construct(private readonly QRScanService $qrScanService) {}
 
-    /**
-     * Scan a Store QR code.
-     * QRScanService uses SELECT FOR UPDATE to prevent concurrent duplicate scan entries.
-     * N+1 is resolved: store is eager-loaded inside QRScanService::scan().
-     */
     public function scan(ScanQRRequest $request): JsonResponse
     {
         try {
             $result = $this->qrScanService->scan(
                 $request->validated('qr_code'),
-                $request->user()->id,
+                $request->user(),
                 $request->validated('notes')
             );
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (ModelNotFoundException) {
             return $this->notFound('QR code not found or inactive');
-        } catch (\Throwable $e) {
-            return $this->error('Scan failed. Please try again.', 500);
         }
 
         return $this->success([
             'store' => $result['store'],
-            'scan'  => $result['scan'],
+            'scan' => $result['scan'],
         ], 'QR Code scanned successfully');
     }
 
     /**
      * Get scan history for a given StoreQR.
      */
-    public function history(Request $request, StoreQR $storeQR): JsonResponse
+    public function history(Request $request, StoreQR $qr): JsonResponse
     {
-        $this->authorize('view', $storeQR);
+        $this->authorize('view', $qr);
+        $data = $request->validate(['per_page' => 'sometimes|required|integer|min:1|max:100']);
 
-        $history = $this->qrScanService->history($storeQR, (int) $request->query('per_page', 10));
+        $history = $this->qrScanService->history($qr, (int) ($data['per_page'] ?? 10));
 
         return $this->success($history);
     }

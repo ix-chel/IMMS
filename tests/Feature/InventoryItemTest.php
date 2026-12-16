@@ -3,9 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\InventoryItem;
-use App\Models\User;
 use App\Models\Store;
-use Spatie\Permission\Models\Role;
+use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -16,8 +15,11 @@ class InventoryItemTest extends TestCase
     use RefreshDatabase;
 
     private User $superAdmin;
+
     private User $admin;
+
     private User $technician;
+
     private User $client;
 
     protected function setUp(): void
@@ -27,13 +29,13 @@ class InventoryItemTest extends TestCase
 
         $this->superAdmin = User::factory()->create();
         $this->superAdmin->assignRole('super-admin');
-        
+
         $this->admin = User::factory()->create();
         $this->admin->assignRole('admin');
-        
+
         $this->technician = User::factory()->create();
         $this->technician->assignRole('technician');
-        
+
         $this->client = User::factory()->create();
         $this->client->assignRole('client');
     }
@@ -91,9 +93,9 @@ class InventoryItemTest extends TestCase
     public function test_admin_can_store_inventory_item(): void
     {
         $store = Store::factory()->create();
-        $itemData = InventoryItem::factory()->type('CF')->make(['store_id' => $store->id])->toArray();
+        $itemData = InventoryItem::factory()->type('CF')->make(['store_id' => $store->id, 'type' => 'filter'])->toArray();
         $response = $this->actingAs($this->admin)
-                         ->post(route('inventory.store'), $itemData);
+            ->post(route('inventory.store'), $itemData);
 
         $response->assertRedirect(route('inventory.index'));
         $response->assertSessionHas('message', 'inventory item created.');
@@ -101,16 +103,16 @@ class InventoryItemTest extends TestCase
             'name' => 'Carbon Filter',
             'sku' => $itemData['sku'],
             'unit' => 'pcs',
-            'store_id' => $store->id
+            'store_id' => $store->id,
         ]);
     }
 
     public function test_technician_can_store_inventory_item(): void
     {
         $store = Store::factory()->create();
-        $itemData = InventoryItem::factory()->type('UV')->make(['store_id' => $store->id])->toArray();
+        $itemData = InventoryItem::factory()->type('UV')->make(['store_id' => $store->id, 'type' => 'filter'])->toArray();
         $response = $this->actingAs($this->technician)
-                         ->post(route('inventory.store'), $itemData);
+            ->post(route('inventory.store'), $itemData);
 
         $response->assertRedirect(route('inventory.index'));
         $response->assertSessionHas('message', 'inventory item created.');
@@ -118,14 +120,14 @@ class InventoryItemTest extends TestCase
             'name' => 'UV Purification',
             'sku' => $itemData['sku'],
             'unit' => 'pcs',
-            'store_id' => $store->id
+            'store_id' => $store->id,
         ]);
     }
 
     public function test_store_inventory_item_validation_fails(): void
     {
         $response = $this->actingAs($this->admin)
-                         ->post(route('inventory.store'), ['name' => '']);
+            ->post(route('inventory.store'), ['name' => '']);
         $response->assertSessionHasErrors(['name']);
         $this->assertDatabaseMissing('inventory_items', ['name' => '']);
     }
@@ -135,7 +137,7 @@ class InventoryItemTest extends TestCase
         $store = Store::factory()->create();
         $itemData = InventoryItem::factory()->type('RO')->make(['store_id' => $store->id])->toArray();
         $response = $this->actingAs($this->client)
-                         ->post(route('inventory.store'), $itemData);
+            ->post(route('inventory.store'), $itemData);
         $response->assertForbidden();
     }
 
@@ -146,9 +148,8 @@ class InventoryItemTest extends TestCase
         $item = InventoryItem::factory()->type('CF')->create(['store_id' => $store->id]);
         $response = $this->actingAs($this->admin)->get(route('inventory.edit', $item));
         $response->assertStatus(200);
-        $response->assertInertia(fn (Assert $page) =>
-            $page->component('inventory/edit')
-                 ->has('inventoryItem.id', $item->id)
+        $response->assertInertia(fn (Assert $page) => $page->component('inventory/edit')
+            ->where('inventoryItem.id', $item->id)
         );
     }
 
@@ -158,15 +159,16 @@ class InventoryItemTest extends TestCase
         $item = InventoryItem::factory()->type('UV')->create(['store_id' => $store->id]);
         $updateData = [
             'name' => 'UV Purification Pro',
-            'sku' => 'UV-' . uniqid(), // Generate unique SKU
+            'type' => 'filter',
+            'sku' => 'UV-'.uniqid(), // Generate unique SKU
             'quantity' => 55,
             'unit' => 'pcs',
             'location' => 'Rak UV',
-            'store_id' => $store->id
+            'store_id' => $store->id,
         ];
 
         $response = $this->actingAs($this->admin)
-                         ->put(route('inventory.update', $item), $updateData);
+            ->put(route('inventory.update', $item), $updateData);
 
         $response->assertRedirect(route('inventory.index'));
         $response->assertSessionHas('message', 'inventory item updated.');
@@ -175,7 +177,7 @@ class InventoryItemTest extends TestCase
             'name' => 'UV Purification Pro',
             'quantity' => 55,
             'location' => 'Rak UV',
-            'store_id' => $store->id
+            'store_id' => $store->id,
         ]);
     }
 
@@ -185,21 +187,22 @@ class InventoryItemTest extends TestCase
         $item = InventoryItem::factory()->type('RO')->create(['store_id' => $store->id]);
         $updateData = [
             'name' => $item->name,
-            'sku' => 'RO-' . uniqid(), // Generate unique SKU
+            'type' => 'filter',
+            'sku' => 'RO-'.uniqid(), // Generate unique SKU
             'quantity' => 10,
             'unit' => $item->unit,
-            'store_id' => $store->id
+            'store_id' => $store->id,
         ];
 
         $response = $this->actingAs($this->technician)
-                         ->put(route('inventory.update', $item), $updateData);
+            ->put(route('inventory.update', $item), $updateData);
 
         $response->assertRedirect(route('inventory.index'));
         $response->assertSessionHas('message', 'inventory item updated.');
         $this->assertDatabaseHas('inventory_items', [
             'id' => $item->id,
             'quantity' => 10,
-            'store_id' => $store->id
+            'store_id' => $store->id,
         ]);
     }
 
@@ -209,7 +212,7 @@ class InventoryItemTest extends TestCase
         $item = InventoryItem::factory()->type('PP')->create(['store_id' => $store->id]);
         $updateData = ['name' => 'PP Filter Pro'];
         $response = $this->actingAs($this->client)
-                         ->put(route('inventory.update', $item), $updateData);
+            ->put(route('inventory.update', $item), $updateData);
         $response->assertForbidden();
     }
 
@@ -220,7 +223,7 @@ class InventoryItemTest extends TestCase
         $item = InventoryItem::factory()->create(['store_id' => $store->id]);
 
         $response = $this->actingAs($this->admin)
-                         ->delete(route('inventory.destroy', $item));
+            ->delete(route('inventory.destroy', $item));
 
         $response->assertRedirect(route('inventory.index'));
         $response->assertSessionHas('message', 'inventory item deleted.');
@@ -232,7 +235,7 @@ class InventoryItemTest extends TestCase
         $store = Store::factory()->create();
         $item = InventoryItem::factory()->type('PS')->create(['store_id' => $store->id]);
         $response = $this->actingAs($this->technician)
-                         ->delete(route('inventory.destroy', $item));
+            ->delete(route('inventory.destroy', $item));
         $response->assertForbidden();
     }
 
@@ -241,7 +244,7 @@ class InventoryItemTest extends TestCase
         $store = Store::factory()->create();
         $item = InventoryItem::factory()->type('PM')->create(['store_id' => $store->id]);
         $response = $this->actingAs($this->client)
-                         ->delete(route('inventory.destroy', $item));
+            ->delete(route('inventory.destroy', $item));
         $response->assertForbidden();
     }
 
@@ -249,17 +252,16 @@ class InventoryItemTest extends TestCase
     public function test_low_stock_items_are_visible(): void
     {
         $store = Store::factory()->create();
-        $lowStockItem = InventoryItem::factory()->type('CF')->lowStock()->create(['store_id' => $store->id]);
-        $normalStockItem = InventoryItem::factory()->type('UV')->create(['store_id' => $store->id]);
+        $lowStockItem = InventoryItem::factory()->type('CF')->create(['store_id' => $store->id, 'quantity' => 2, 'low_stock_threshold' => 5]);
+        InventoryItem::factory()->type('UV')->create(['store_id' => $store->id, 'quantity' => 30, 'low_stock_threshold' => 5]);
 
         $response = $this->actingAs($this->admin)
-                         ->get(route('inventory.index', ['show_low_stock' => true]));
+            ->get(route('inventory.index', ['show_low_stock' => true]));
 
         $response->assertStatus(200);
-        $response->assertInertia(fn (Assert $page) =>
-            $page->component('inventory/index')
-                 ->has('inventoryItems.data', 1)
-                 ->where('inventoryItems.data.0.id', $lowStockItem->id)
+        $response->assertInertia(fn (Assert $page) => $page->component('inventory/index')
+            ->has('inventoryItems.data', 1)
+            ->where('inventoryItems.data.0.id', $lowStockItem->id)
         );
     }
 
@@ -267,16 +269,15 @@ class InventoryItemTest extends TestCase
     {
         $store = Store::factory()->create();
         $outOfStockItem = InventoryItem::factory()->type('RO')->outOfStock()->create(['store_id' => $store->id]);
-        $normalStockItem = InventoryItem::factory()->type('PP')->create(['store_id' => $store->id]);
+        InventoryItem::factory()->type('PP')->create(['store_id' => $store->id, 'quantity' => 30]);
 
         $response = $this->actingAs($this->admin)
-                         ->get(route('inventory.index', ['show_out_of_stock' => true]));
+            ->get(route('inventory.index', ['show_out_of_stock' => true]));
 
         $response->assertStatus(200);
-        $response->assertInertia(fn (Assert $page) =>
-            $page->component('inventory/index')
-                 ->has('inventoryItems.data', 1)
-                 ->where('inventoryItems.data.0.id', $outOfStockItem->id)
+        $response->assertInertia(fn (Assert $page) => $page->component('inventory/index')
+            ->has('inventoryItems.data', 1)
+            ->where('inventoryItems.data.0.id', $outOfStockItem->id)
         );
     }
 }

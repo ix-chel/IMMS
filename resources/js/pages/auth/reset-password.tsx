@@ -1,12 +1,11 @@
-import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
-
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
+import { Head, useForm } from '@inertiajs/react';
+import { KeyRound, Loader2 } from 'lucide-react';
+import { FormEventHandler } from 'react';
 
 interface ResetPasswordProps {
     token: string;
@@ -36,62 +35,55 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
     };
 
     return (
-        <AuthLayout title="Reset password" description="Please enter your new password below">
-            <Head title="Reset password" />
+        <AuthLayout title="Atur Ulang Kata Sandi" description="Silakan masukkan kata sandi baru untuk akun Anda di bawah ini.">
+            <Head title="Atur Ulang Kata Sandi" />
 
-            <form onSubmit={submit}>
-                <div className="grid gap-6">
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            name="email"
-                            autoComplete="email"
-                            value={data.email}
-                            className="mt-1 block w-full"
-                            readOnly
-                            onChange={(e) => setData('email', e.target.value)}
-                        />
-                        <InputError message={errors.email} className="mt-2" />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="password">Password</Label>
-                        <Input
-                            id="password"
-                            type="password"
-                            name="password"
-                            autoComplete="new-password"
-                            value={data.password}
-                            className="mt-1 block w-full"
-                            autoFocus
-                            onChange={(e) => setData('password', e.target.value)}
-                            placeholder="Password"
-                        />
-                        <InputError message={errors.password} />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="password_confirmation">Confirm password</Label>
-                        <Input
-                            id="password_confirmation"
-                            type="password"
-                            name="password_confirmation"
-                            autoComplete="new-password"
-                            value={data.password_confirmation}
-                            className="mt-1 block w-full"
-                            onChange={(e) => setData('password_confirmation', e.target.value)}
-                            placeholder="Confirm password"
-                        />
-                        <InputError message={errors.password_confirmation} className="mt-2" />
-                    </div>
-
-                    <Button type="submit" className="mt-4 w-full" disabled={processing}>
-                        {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                        Reset password
-                    </Button>
+            <form className="flex flex-col gap-4" onSubmit={submit}>
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="email">Alamat Email</Label>
+                    <Input id="email" type="email" name="email" autoComplete="email" value={data.email} readOnly className="h-10 bg-muted text-muted-foreground" />
+                    <InputError message={errors.email} />
                 </div>
+
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="password">Kata Sandi Baru</Label>
+                    <Input
+                        id="password"
+                        type="password"
+                        name="password"
+                        required
+                        autoComplete="new-password"
+                        value={data.password}
+                        autoFocus
+                        onChange={(e) => setData('password', e.target.value)}
+                        placeholder="Minimal 8 karakter"
+                        className="h-10"
+                        aria-invalid={Boolean(errors.password)}
+                    />
+                    <InputError message={errors.password} />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="password_confirmation">Konfirmasi Kata Sandi Baru</Label>
+                    <Input
+                        id="password_confirmation"
+                        type="password"
+                        name="password_confirmation"
+                        required
+                        autoComplete="new-password"
+                        value={data.password_confirmation}
+                        onChange={(e) => setData('password_confirmation', e.target.value)}
+                        placeholder="Ulangi kata sandi baru"
+                        className="h-10"
+                        aria-invalid={Boolean(errors.password_confirmation)}
+                    />
+                    <InputError message={errors.password_confirmation} />
+                </div>
+
+                <Button type="submit" size="lg" className="mt-2 w-full" disabled={processing}>
+                    {processing ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+                    <span>{processing ? 'Menyimpan...' : 'Simpan Kata Sandi Baru'}</span>
+                </Button>
             </form>
         </AuthLayout>
     );

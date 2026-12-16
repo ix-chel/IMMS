@@ -1,384 +1,360 @@
-// resources/js/Pages/Schedules/Index.tsx
-import React, { useEffect, useState, useCallback } from 'react';
-import { Link, usePage, Head, router } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout'; // Menggunakan AppLayout
-import { PaginatedData, PageProps, User } from '@/types'; // Import tipe
-import { Calendar, Search, Filter, Plus, Clock, CheckCircle2, AlertCircle, Edit, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type BreadcrumbItem } from '@/types';
-import { debounce } from 'lodash'; // Anda mungkin perlu menginstal lodash: npm install lodash @types/lodash
-import { useAppearance } from '@/hooks/use-appearance';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { PaginationBar } from '@/components/pagination-bar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import AppLayout from '@/layouts/app-layout';
+import { type BreadcrumbItem, type PageProps, type PaginatedData, type User } from '@/types';
+import { Head, Link, router } from '@inertiajs/react';
+import { Calendar, CalendarClock, Clock, Pencil, Plus, RotateCcw, Store, Trash2, UserCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-// Definisikan tipe data spesifik (sesuaikan)
-interface StoreSimple { id: number; name: string; }
-interface ScheduleData {
+interface StoreSimple {
     id: number;
-    store: {
-        name: string;
-    };
-    scheduled_at: string;
-    status: 'pending' | 'completed' | 'cancelled';
-    notes: string | null;
-    // Tambahkan properti lain jika ada, misal technician
-    technician?: {
-        name: string;
-    };
+    name: string;
 }
 
-// Definisikan Props menggunakan tipe generik dan PageProps
-interface IndexProps extends PageProps { // Extend PageProps
-    schedules: PaginatedData<ScheduleData>; // Gunakan PaginatedData
+interface ScheduleData {
+    id: number;
+    store?: { id?: number; name: string };
+    scheduled_at: string;
+    status: 'scheduled' | 'in_progress' | 'pending' | 'completed' | 'cancelled' | string;
+    notes: string | null;
+    technician?: { id?: number; name: string };
+}
+
+type StatusEntry = string | { value: string; label: string };
+
+interface IndexProps extends PageProps {
+    schedules: PaginatedData<ScheduleData>;
     filters: {
-        search?: string;
         status?: string;
         store_id?: string;
         technician_id?: string;
         date_from?: string;
         date_to?: string;
-        sort_by?: string;
-        sort_direction?: string;
     };
     stores: StoreSimple[];
-    technicians: User[]; // Gunakan tipe User
-    statuses: { value: string; label: string; }[]; // Ubah menjadi array objek untuk kemudahan di select
+    technicians: User[];
+    statuses: StatusEntry[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Jadwal',
-        href: route('schedules.index'), // Pastikan rute ini ada
-    },
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Jadwal Maintenance', href: '/schedules' },
 ];
 
-export default function Index({ auth, schedules, filters, stores, technicians, statuses: statusOptions, flash }: IndexProps) {
-    const { appearance } = useAppearance();
-    const isDark = appearance === 'dark' || (appearance === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+const STATUS_LABELS: Record<string, string> = {
+    scheduled: 'Terjadwal',
+    pending: 'Menunggu',
+    in_progress: 'Sedang Dikerjakan',
+    completed: 'Selesai',
+    cancelled: 'Dibatalkan',
+};
 
-    // State untuk filter dan pencarian
-    const [searchTerm, setSearchTerm] = useState(filters.search || '');
-    const [selectedStatus, setSelectedStatus] = useState(filters.status || '');
-    const [selectedStore, setSelectedStore] = useState(filters.store_id || '');
-    const [selectedTechnician, setSelectedTechnician] = useState(filters.technician_id || '');
-    const [dateFrom, setDateFrom] = useState(filters.date_from || '');
-    const [dateTo, setDateTo] = useState(filters.date_to || '');
-    const [sortBy, setSortBy] = useState(filters.sort_by || 'scheduled_at');
-    const [sortDirection, setSortDirection] = useState(filters.sort_direction || 'desc');
+function getScheduleBadge(status: string) {
+    switch (status) {
+        case 'completed':
+            return <Badge variant="success">{STATUS_LABELS[status] ?? status}</Badge>;
+        case 'in_progress':
+            return <Badge variant="info">{STATUS_LABELS[status] ?? status}</Badge>;
+        case 'cancelled':
+            return <Badge variant="destructive">{STATUS_LABELS[status] ?? status}</Badge>;
+        default:
+            return <Badge variant="warning">{STATUS_LABELS[status] ?? status}</Badge>;
+    }
+}
 
-    // Fungsi untuk mengirim parameter filter ke backend
-    const applyFilters = useCallback(
-        debounce((params: Record<string, string | undefined>) => {
-            router.get(route('schedules.index'), params, {
-                preserveState: true,
-                replace: true,
-                preserveScroll: true,
-            });
-        }, 300), // Debounce 300ms
-    []);
+export default function Index({ auth, schedules, filters, stores = [], technicians = [], statuses = [] }: IndexProps) {
+    const [selectedStatus, setSelectedStatus] = useState(filters?.status || '');
+    const [selectedStore, setSelectedStore] = useState(filters?.store_id ? String(filters.store_id) : '');
+    const [selectedTechnician, setSelectedTechnician] = useState(filters?.technician_id ? String(filters.technician_id) : '');
+    const [dateFrom, setDateFrom] = useState(filters?.date_from || '');
+    const [dateTo, setDateTo] = useState(filters?.date_to || '');
+    const [deleteTarget, setDeleteTarget] = useState<ScheduleData | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const isFirstRender = useRef(true);
+
+    const normalizedStatuses = useMemo(
+        () =>
+            statuses.map((s) =>
+                typeof s === 'string' ? { value: s, label: STATUS_LABELS[s] ?? s } : { value: s.value, label: STATUS_LABELS[s.value] ?? s.label },
+            ),
+        [statuses],
+    );
 
     useEffect(() => {
-        const currentParams: Record<string, string | undefined> = {
-            search: searchTerm || undefined,
-            status: selectedStatus || undefined,
-            store_id: selectedStore || undefined,
-            technician_id: selectedTechnician || undefined,
-            date_from: dateFrom || undefined,
-            date_to: dateTo || undefined,
-            sort_by: sortBy,
-            sort_direction: sortDirection,
-        };
-        // Hapus parameter undefined agar URL lebih bersih
-        Object.keys(currentParams).forEach(key => {
-            if (currentParams[key] === undefined || currentParams[key] === '') {
-                delete currentParams[key];
-            }
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            router.get(
+                route('schedules.index'),
+                {
+                    status: selectedStatus || undefined,
+                    store_id: selectedStore || undefined,
+                    technician_id: selectedTechnician || undefined,
+                    date_from: dateFrom || undefined,
+                    date_to: dateTo || undefined,
+                },
+                { preserveState: true, replace: true, preserveScroll: true },
+            );
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [selectedStatus, selectedStore, selectedTechnician, dateFrom, dateTo]);
+
+    const hasFilters = Boolean(selectedStatus || selectedStore || selectedTechnician || dateFrom || dateTo);
+
+    const resetFilters = () => {
+        setSelectedStatus('');
+        setSelectedStore('');
+        setSelectedTechnician('');
+        setDateFrom('');
+        setDateTo('');
+    };
+
+    const handleConfirmDelete = () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        router.delete(route('schedules.destroy', deleteTarget.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setIsDeleting(false);
+                setDeleteTarget(null);
+            },
         });
-        applyFilters(currentParams);
-    }, [searchTerm, selectedStatus, selectedStore, selectedTechnician, dateFrom, dateTo, sortBy, sortDirection, applyFilters]);
-
-
-    const handleDelete = (scheduleId: number) => {
-        if (confirm('Apakah Anda yakin ingin menghapus jadwal ini?')) {
-            router.delete(route('schedules.destroy', scheduleId), {
-                preserveScroll: true,
-                onSuccess: () => {
-                    // Tambahkan notifikasi jika perlu
-                    if (flash && flash.message) {
-                        // Tampilkan flash message (asumsi Anda punya komponen Notifikasi)
-                        // Misalnya: showNotification(flash.message, 'success');
-                    }
-                }
-            });
-        }
     };
-
-    const handleSortChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const value = e.target.value;
-        if (value) {
-            const [field, direction] = value.split(':');
-            setSortBy(field);
-            setSortDirection(direction);
-        } else {
-            setSortBy('scheduled_at'); // Default sort
-            setSortDirection('desc');
-        }
-    };
-
-    // Helper untuk format tanggal
-    const formatDate = (dateString: string) => {
-        try {
-            return new Date(dateString).toLocaleDateString('id-ID', {
-                year: 'numeric', month: 'long', day: 'numeric'
-            });
-        } catch (e) {
-            return "Tanggal tidak valid";
-        }
-    };
-
-    const formatTime = (dateString: string) => {
-         try {
-            return new Date(dateString).toLocaleTimeString('id-ID', {
-                hour: '2-digit', minute: '2-digit'
-            });
-        } catch (e) {
-            return "Waktu tidak valid";
-        }
-    };
-
 
     return (
-        <AppLayout user={auth.user} breadcrumbs={breadcrumbs}> {/* Pastikan user prop dikirim ke AppLayout jika diperlukan */}
-            <Head title="Jadwal" />
-            <div className="flex h-full flex-1 flex-col gap-6 p-6">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                   <div>
-                    <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Daftar Jadwal</h1>
-                    <p className={`${isDark ? 'text-gray-400' : 'text-gray-500'} mt-1`}>Kelola jadwal perawatan dan pemeliharaan</p>
-                   </div>
-                    <Link
-                        href={route('schedules.create')}
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 dark:hover:bg-blue-800 transition duration-150"
-                    >
-                        <Plus className="w-5 h-5" />
-                        <span>Tambah Jadwal</span>
-                    </Link>
-                </div>
+        <AppLayout user={auth?.user} breadcrumbs={breadcrumbs}>
+            <Head title="Jadwal Maintenance" />
 
-                {/* Filter dan Pencarian */}
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="relative">
-                            <Search className={`absolute left-3 top-1/2 transform -translate-y-1/2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`} />
-                            <input
-                                type="text"
-                                placeholder="Cari berdasarkan nama toko, catatan..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                    isDark 
-                                        ? 'bg-card text-card-foreground border-border' 
-                                        : 'bg-white text-gray-900 border-gray-200'
-                                }`}
-                            />
-                        </div>
-                         <select
-                            value={selectedStatus}
-                            onChange={(e) => setSelectedStatus(e.target.value)}
-                            className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                isDark 
-                                    ? 'bg-card text-card-foreground border-border' 
-                                    : 'bg-white text-gray-900 border-gray-200'
-                            }`}
-                        >
-                            <option value="">Semua Status</option>
-                            {statusOptions.map(status => (
-                                <option key={status.value} value={status.value}>{status.label}</option>
-                            ))}
-                        </select>
-                        <select
-                            value={selectedStore}
-                            onChange={(e) => setSelectedStore(e.target.value)}
-                            className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                isDark 
-                                    ? 'bg-card text-card-foreground border-border' 
-                                    : 'bg-white text-gray-900 border-gray-200'
-                            }`}
-                        >
-                            <option value="">Semua Toko</option>
-                            {stores.map(store => (
-                                <option key={store.id} value={store.id.toString()}>{store.name}</option>
-                            ))}
-                        </select>
-                         <select
-                            value={selectedTechnician}
-                            onChange={(e) => setSelectedTechnician(e.target.value)}
-                            className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                isDark 
-                                    ? 'bg-card text-card-foreground border-border' 
-                                    : 'bg-white text-gray-900 border-gray-200'
-                            }`}
-                        >
-                            <option value="">Semua Teknisi</option>
-                            {technicians.map(tech => (
-                                <option key={tech.id} value={tech.id.toString()}>{tech.name}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-                         <div className="flex flex-col gap-1">
-                            <label htmlFor="date_from" className="text-sm font-medium text-gray-700 dark:text-gray-300">Dari Tanggal</label>
-                            <input
-                                type="date"
-                                id="date_from"
-                                value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
-                                className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                    isDark 
-                                        ? 'bg-card text-card-foreground border-border' 
-                                        : 'bg-white text-gray-900 border-gray-200'
-                                }`}
-                            />
-                        </div>
-                        <div className="flex flex-col gap-1">
-                            <label htmlFor="date_to" className="text-sm font-medium text-gray-700 dark:text-gray-300">Sampai Tanggal</label>
-                            <input
-                                type="date"
-                                id="date_to"
-                                value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
-                                className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                    isDark 
-                                        ? 'bg-card text-card-foreground border-border' 
-                                        : 'bg-white text-gray-900 border-gray-200'
-                                }`}
-                            />
-                        </div>
-                        <select
-                            value={`${sortBy}:${sortDirection}`}
-                            onChange={handleSortChange}
-                            className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary ${
-                                isDark 
-                                    ? 'bg-card text-card-foreground border-border' 
-                                    : 'bg-white text-gray-900 border-gray-200'
-                            }`}
-                        >
-                            <option value="scheduled_at:desc">Tanggal Terdekat</option>
-                            <option value="scheduled_at:asc">Tanggal Terjauh</option>
-                            <option value="status:asc">Status (A-Z)</option>
-                            <option value="status:desc">Status (Z-A)</option>
-                            <option value="store.name:asc">Toko (A-Z)</option> {/* Pastikan backend mendukung sort by store.name */}
-                            <option value="store.name:desc">Toko (Z-A)</option>
-                        </select>
-                    </div>
-                </div>
+            <PageHeader
+                title="Jadwal Kunjungan Maintenance"
+                description="Atur penugasan teknisi dan pantau ketepatan jadwal perawatan berkala di setiap cabang."
+                actions={
+                    <Button asChild>
+                        <Link href={route('schedules.create')}>
+                            <Plus className="size-4" />
+                            <span>Tambah Jadwal</span>
+                        </Link>
+                    </Button>
+                }
+            />
 
-                {/* Daftar Jadwal */}
-                {schedules.data.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {schedules.data.map((schedule) => (
-                            <div
-                                key={schedule.id}
-                                className={`rounded-xl shadow-sm border p-6 hover:shadow-md transition-shadow ${
-                                    isDark 
-                                        ? 'bg-card text-card-foreground border-border' 
-                                        : 'bg-white text-gray-900 border-gray-200'
-                                }`}
-                            >
-                                <div className="flex items-start gap-4">
-                                    <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${
-                                        isDark ? 'bg-primary/20' : 'bg-blue-100'
-                                    }`}>
-                                        <Calendar className={`w-6 h-6 ${isDark ? 'text-primary' : 'text-blue-600'}`} />
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="flex justify-between items-start">
-                                            <h3 className={`font-semibold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                                                <Link href={route('schedules.show', schedule.id)}>
-                                                    {schedule.store.name}
-                                                </Link>
-                                            </h3>
-                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                                                schedule.status === 'cancelled'
-                                                    ? isDark ? 'bg-red-900/50 text-red-400' : 'bg-red-100 text-red-800'
-                                                    : schedule.status === 'completed'
-                                                        ? isDark ? 'bg-green-900/50 text-green-400' : 'bg-green-100 text-green-800'
-                                                        : isDark ? 'bg-yellow-900/50 text-yellow-400' : 'bg-yellow-100 text-yellow-800'
-                                            }`}>
-                                                {schedule.status.charAt(0).toUpperCase() + schedule.status.slice(1)}
+            {/* Clean Structured Filter Card */}
+            <Card className="py-4">
+                <CardContent className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                        <div className="flex flex-col gap-1.5">
+                            <Label className="text-xs text-muted-foreground">Cabang / Toko</Label>
+                            <Select value={selectedStore || 'all'} onValueChange={(val) => setSelectedStore(val === 'all' ? '' : val)}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Semua Cabang" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        <SelectItem value="all">Semua Cabang</SelectItem>
+                                        {stores.map((store) => (
+                                            <SelectItem key={store.id} value={String(store.id)}>
+                                                {store.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label className="text-xs text-muted-foreground">Teknisi</Label>
+                            <Select value={selectedTechnician || 'all'} onValueChange={(val) => setSelectedTechnician(val === 'all' ? '' : val)}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Semua Teknisi" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        <SelectItem value="all">Semua Teknisi</SelectItem>
+                                        {technicians.map((tech) => (
+                                            <SelectItem key={tech.id} value={String(tech.id)}>
+                                                {tech.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label className="text-xs text-muted-foreground">Status</Label>
+                            <Select value={selectedStatus || 'all'} onValueChange={(val) => setSelectedStatus(val === 'all' ? '' : val)}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Semua Status" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        <SelectItem value="all">Semua Status</SelectItem>
+                                        {normalizedStatuses.map((st) => (
+                                            <SelectItem key={st.value} value={st.value}>
+                                                {st.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="date_from" className="text-xs text-muted-foreground">
+                                Dari Tanggal
+                            </Label>
+                            <Input id="date_from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="date_to" className="text-xs text-muted-foreground">
+                                Sampai Tanggal
+                            </Label>
+                            <div className="flex items-center gap-2">
+                                <Input id="date_to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                                {hasFilters && (
+                                    <Button type="button" variant="ghost" size="icon" onClick={resetFilters} aria-label="Reset filter">
+                                        <RotateCcw className="size-4" />
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {schedules.data.length === 0 ? (
+                <EmptyState
+                    icon={CalendarClock}
+                    title="Belum ada jadwal maintenance"
+                    description={
+                        hasFilters
+                            ? 'Tidak ditemukan jadwal servis yang cocok dengan kriteria filter di atas.'
+                            : 'Buat jadwal perawatan rutin pertama untuk menugaskan teknisi ke cabang.'
+                    }
+                    action={
+                        hasFilters ? (
+                            <Button variant="outline" onClick={resetFilters}>
+                                Reset Filter
+                            </Button>
+                        ) : (
+                            <Button asChild>
+                                <Link href={route('schedules.create')}>
+                                    <Plus className="size-4" />
+                                    <span>Tambah Jadwal</span>
+                                </Link>
+                            </Button>
+                        )
+                    }
+                />
+            ) : (
+                <>
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+                        {schedules.data.map((schedule) => {
+                            const dt = new Date(schedule.scheduled_at);
+                            const dateStr = dt.toLocaleDateString('id-ID', {
+                                weekday: 'short',
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                            });
+                            const timeStr = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+                            return (
+                                <Card key={schedule.id} className="hover-lift flex flex-col justify-between">
+                                    <CardHeader className="pb-2">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                                                    <Store className="size-4.5" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <CardTitle className="truncate text-base">
+                                                        <Link
+                                                            href={route('schedules.edit', schedule.id)}
+                                                            className="hover:text-primary hover:underline"
+                                                        >
+                                                            {schedule.store?.name || 'Cabang'}
+                                                        </Link>
+                                                    </CardTitle>
+                                                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                                        <UserCheck className="size-3.5 shrink-0" />
+                                                        <span className="truncate">{schedule.technician?.name || 'Teknisi belum ditunjuk'}</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            {getScheduleBadge(schedule.status)}
+                                        </div>
+                                    </CardHeader>
+
+                                    <CardContent className="flex flex-1 flex-col gap-3 pb-2">
+                                        <div className="flex items-center justify-between rounded-lg bg-muted/35 px-3 py-2 text-xs">
+                                            <span className="flex items-center gap-1.5 font-medium text-foreground">
+                                                <Calendar className="size-3.5 text-primary" />
+                                                {dateStr}
+                                            </span>
+                                            <span className="flex items-center gap-1 font-mono text-muted-foreground">
+                                                <Clock className="size-3.5" />
+                                                {timeStr}
                                             </span>
                                         </div>
-                                        <div className="mt-4 space-y-3">
-                                            <div className="flex items-center gap-2">
-                                                <Clock className="w-4 h-4 text-gray-400 dark:text-gray-500" />
-                                                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                                    {formatDate(schedule.scheduled_at)} {formatTime(schedule.scheduled_at)}
-                                                </span>
-                                            </div>
-                                            {schedule.technician && (
-                                                <div className="flex items-center gap-2">
-                                                    <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                                                        Teknisi: {schedule.technician.name}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {schedule.notes && (
-                                                <div className="flex items-start gap-2 text-gray-600 dark:text-gray-400">
-                                                    <AlertCircle className="w-4 h-4 text-gray-400 dark:text-gray-500" />
-                                                    <p className="italic line-clamp-2">{schedule.notes}</p>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="flex justify-end mt-4 gap-2">
-                                    <Link
-                                        href={route('schedules.edit', schedule.id)}
-                                        className={`text-sm font-medium ${
-                                            isDark ? 'text-primary hover:text-primary/90' : 'text-blue-600 hover:text-blue-700'
-                                        }`}
-                                    >
-                                        Edit
-                                    </Link>
-                                    <button
-                                        onClick={() => handleDelete(schedule.id)}
-                                        className={`text-sm font-medium ${
-                                            isDark ? 'text-destructive hover:text-destructive/90' : 'text-red-600 hover:text-red-700'
-                                        }`}
-                                    >
-                                        Hapus
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="text-center py-10">
-                        <Calendar className={`w-16 h-16 ${isDark ? 'text-gray-400' : 'text-gray-500'} mx-auto mb-4`} />
-                        <p className={`text-lg ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Tidak ada jadwal yang ditemukan.</p>
-                        <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Coba ubah filter atau kata kunci pencarian Anda.</p>
-                    </div>
-                )}
 
+                                        {schedule.notes && (
+                                            <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{schedule.notes}</p>
+                                        )}
+                                    </CardContent>
 
-                {/* Pagination */}
-                {schedules.links && schedules.data.length > 0 && (
-                    <div className="flex justify-center items-center gap-2 mt-6">
-                        {schedules.links.map((link, index) => (
-                            <Link
-                                key={index}
-                                href={link.url || '#'}
-                                className={`px-4 py-2 border rounded-lg transition duration-150
-                                    ${link.active ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-700' : 'border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'}
-                                    ${!link.url ? 'text-gray-400 dark:text-gray-600 cursor-not-allowed' : ''}
-                                `}
-                                dangerouslySetInnerHTML={{ __html: link.label }} // Untuk render Previous & Next HTML entities
-                                preserveScroll
-                                preserveState
-                                disabled={!link.url} // Non-aktifkan jika URL tidak ada
-                            />
-                        ))}
+                                    <CardFooter className="flex items-center justify-end gap-1.5 border-t border-border/60 pt-4">
+                                        <Button variant="outline" size="sm" asChild>
+                                            <Link href={route('schedules.edit', schedule.id)}>
+                                                <Pencil className="size-3.5" />
+                                                <span>Edit Jadwal</span>
+                                            </Link>
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                            onClick={() => setDeleteTarget(schedule)}
+                                            aria-label="Hapus jadwal"
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </Button>
+                                    </CardFooter>
+                                </Card>
+                            );
+                        })}
                     </div>
-                )}
-            </div>
+
+                    <PaginationBar
+                        links={schedules.links}
+                        from={schedules.from}
+                        to={schedules.to}
+                        total={schedules.total}
+                        prevUrl={schedules.prev_page_url}
+                        nextUrl={schedules.next_page_url}
+                    />
+                </>
+            )}
+
+            <ConfirmDeleteDialog
+                open={Boolean(deleteTarget)}
+                onOpenChange={(open) => !open && setDeleteTarget(null)}
+                title="Hapus Jadwal Maintenance?"
+                description={`Apakah Anda yakin ingin menghapus jadwal kunjungan untuk "${deleteTarget?.store?.name || 'cabang ini'}"?`}
+                isProcessing={isDeleting}
+                onConfirm={handleConfirmDelete}
+            />
         </AppLayout>
     );
 }

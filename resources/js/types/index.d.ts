@@ -5,6 +5,12 @@ import { User } from '@/types';
 
 export interface Auth {
     user: User;
+    role_name?: string | null;
+}
+
+export interface MenuEntry {
+    label: string;
+    route: string;
 }
 
 export interface BreadcrumbItem {
@@ -30,6 +36,12 @@ export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
+    menus?: MenuEntry[];
+    flash?: {
+        success?: string;
+        error?: string;
+        message?: string;
+    };
     ziggy: Config & { location: string };
     sidebarOpen: boolean;
     [key: string]: unknown;
@@ -92,23 +104,18 @@ export interface Store {
     name: string;
 }
 
-export type FeedbackType = 'bug_report' | 'suggestion' | 'complaint' | 'compliment' | 'general';
-export type FeedbackStatus = 'new' | 'pending' | 'in_progress' | 'resolved' | 'closed';
+export type FeedbackType = 'suggestion' | 'complaint' | 'praise';
+export type FeedbackStatus = 'pending' | 'in_progress' | 'resolved' | 'closed';
 
 export interface FeedbackData {
     id: number;
     user_id: number;
-    store_id: number | null;
-    maintenance_schedule_id: number | null;
-    title: string | null; // Jika Anda memutuskan untuk memiliki judul
+    title: string;
     comment: string;
     type: FeedbackType;
-    rating: number | null;
     status: FeedbackStatus;
     admin_response: string | null;
     created_at: string;
-    updated_at: string;
-    user?: User;       // Untuk data user yang di-eager load
-    store?: Store;     // Untuk data store yang di-eager load
-    // Tambahkan relasi lain jika ada, misal: maintenance_schedule
+    user?: Pick<User, 'id' | 'name'>;
+    store?: Store;
 }

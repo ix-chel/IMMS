@@ -2,40 +2,36 @@
 
 // File: routes/web.php
 
+use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\FeedbackController;
+use App\Http\Controllers\FilterQRController;
+use App\Http\Controllers\InventoryItemController;
+use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\MaintenanceScheduleController;
+use App\Http\Controllers\StoreController;
+use App\Http\Controllers\StoreQRController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
-use Illuminate\Support\Facades\Auth;
-
-use App\Http\Controllers\CompanyController;
-use App\Http\Controllers\StoreController;
-use App\Http\Controllers\MaintenanceScheduleController;
-use App\Http\Controllers\FeedbackController;
-use App\Http\Controllers\InventoryItemController;
-use App\Http\Controllers\UserController;
-use App\Http\Controllers\Auth\AuthenticatedSessionController;
-use App\Http\Controllers\Auth\AuthController;
-use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\Models\Permission;
-use App\Http\Controllers\FilterQRController;
-use App\Http\Controllers\StoreQRController;
-use App\Http\Controllers\MaintenanceController;
 
 Route::get('/', function () {
     if (Auth::check()) {
         return redirect()->route('dashboard');
     }
+
     return Inertia::render('welcome');
 })->name('home');
-
 
 // Authenticated & verified users
 Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/dashboard', function () {
         $user = auth()->user();
-        \Log::info('User roles:', $user->getRoleNames()->toArray());
-        \Log::info('User permissions:', $user->getAllPermissions()->pluck('name')->toArray());
+        Log::info('User roles:', $user->getRoleNames()->toArray());
+        Log::info('User permissions:', $user->getAllPermissions()->pluck('name')->toArray());
+
         return Inertia::render('dashboard');
     })->name('dashboard');
 
@@ -50,9 +46,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Store QR Codes
         Route::get('/stores/qrcodes', [StoreQRController::class, 'index'])->name('stores.qrcodes.index');
-        Route::get('/stores/{store}/qrcodes', function ($store) {
-            return Inertia::render('admin/stores/[id]/qr-codes', ['storeId' => $store]);
-        })->name('stores.qrcodes.store');
+        Route::get('/stores/{store}/qrcodes', [StoreQRController::class, 'index'])->name('stores.qrcodes.store');
+        Route::get('/store-qrcodes/{qr}/download', [StoreQRController::class, 'download'])->name('store-qrcodes.download');
 
         // Filter QR
         Route::get('/FilterQR', [FilterQRController::class, 'index'])->name('FilterQR.index');
@@ -77,11 +72,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // ── Store detail — also accessible to authenticated clients ─────────────
     // StorePolicy::view() checks company ownership for the 'client' role.
     Route::get('/stores/{store}', [StoreController::class, 'show'])->name('stores.show');
+    Route::get('/scan/store-qr/{code}', [StoreQRController::class, 'open'])->name('store-qrcodes.open');
 
     // ── Technician accessible ───────────────────────────────────────────────
     Route::middleware(['role:super-admin|admin|technician'])->group(function () {
         Route::resource('schedules', MaintenanceScheduleController::class);
-        Route::resource('inventory', InventoryItemController::class);
+        Route::resource('inventory', InventoryItemController::class)->parameters(['inventory' => 'inventoryItem']);
         Route::post('/FilterQR/scan', [FilterQRController::class, 'scan'])->name('FilterQR.scan');
         Route::post('/stores/{store}/maintenancereports', [MaintenanceController::class, 'store'])->name('maintenance.store.by.store');
     });
@@ -91,8 +87,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 });
 
-require __DIR__ . '/auth.php';
+require __DIR__.'/auth.php';
 
-if (file_exists(__DIR__ . '/settings.php')) {
-    require __DIR__ . '/settings.php';
+if (file_exists(__DIR__.'/settings.php')) {
+    require __DIR__.'/settings.php';
 }

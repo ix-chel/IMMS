@@ -1,413 +1,579 @@
-import gambar from '@/pages/1.jpg';
+import AppearanceToggleDropdown from '@/components/appearance-dropdown';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import gambar1 from '@/pages/1.jpg';
 import gambar2 from '@/pages/2.jpg';
 import gambar3 from '@/pages/3.jpg';
 import gambar4 from '@/pages/4.jpg';
 import logo from '@/pages/toya.png';
 import { type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import axios from 'axios';
-import { CheckCircle, Clock, FileText, QrCode } from 'lucide-react';
-import { useEffect, useState } from 'react';
-//import { LatLngExpression } from 'leaflet';
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
+import {
+    ArrowRight,
+    Building2,
+    CalendarCheck2,
+    CheckCircle2,
+    ClipboardCheck,
+    Droplets,
+    Factory,
+    MapPin,
+    MessageCircle,
+    QrCode,
+    ShieldCheck,
+    Store,
+} from 'lucide-react';
 
-const MapView = ({ address }: { address: string }) => {
-    const [coordinates, setCoordinates] = useState<{ lat: number; lon: number } | null>(null);
-    const [loading, setLoading] = useState(true);
+const filtrationSystems = [
+    {
+        title: 'Reverse Osmosis Sea Water (ROSW)',
+        category: 'Desalinasi Industri',
+        description: 'Sistem pemurnian air laut bertekanan tinggi untuk kebutuhan industri pesisir, perhotelan, dan fasilitas komersial.',
+        image: gambar1,
+        alt: 'Unit sistem filtrasi Reverse Osmosis Sea Water Toya Bumi Bersih',
+    },
+    {
+        title: 'Ready To Drink System (RTD)',
+        category: 'Air Siap Minum',
+        description: 'Instalasi pemurnian air siap minum higienis untuk jaringan ritel, restoran, perkantoran, dan waralaba.',
+        image: gambar2,
+        alt: 'Unit sistem filtrasi air siap minum Ready To Drink Toya Bumi Bersih',
+    },
+    {
+        title: 'Multi-Stage Tabung Filter',
+        category: 'Pra-Filtrasi Komersial',
+        description: 'Penyaringan sedimen, besi, mangan, dan karbon aktif berkapasitas besar untuk menjaga kualitas air baku.',
+        image: gambar3,
+        alt: 'Unit tabung filter multi-stage Toya Bumi Bersih',
+    },
+    {
+        title: 'Reverse Osmosis Brackish Water (ROBW)',
+        category: 'Pengolahan Air Payau',
+        description: 'Solusi filtrasi membran presisi untuk menurunkan kadar TDS tinggi pada sumber air tanah dan kawasan industri.',
+        image: gambar4,
+        alt: 'Unit sistem Reverse Osmosis Brackish Water Toya Bumi Bersih',
+    },
+];
 
-    useEffect(() => {
-        setLoading(true);
+const features = [
+    {
+        icon: CalendarCheck2,
+        title: 'Jadwal Servis Terukur',
+        description: 'Penjadwalan berkala setiap titik filter cabang agar pergantian media dan membran selalu tepat waktu.',
+    },
+    {
+        icon: QrCode,
+        title: 'Identitas QR per Unit Filter',
+        description: 'Setiap unit filter dan cabang memiliki kode QR unik untuk pemindaian cepat serta pelacakan riwayat instalasi.',
+    },
+    {
+        icon: ClipboardCheck,
+        title: 'Laporan Teknisi Terverifikasi',
+        description: 'Dokumentasi foto lapangan, kondisi perangkat, dan penggantian komponen tercatat langsung dan ditinjau admin.',
+    },
+    {
+        icon: ShieldCheck,
+        title: 'Kontrol Multi-Cabang Terpusat',
+        description: 'Pantau status perangkat seluruh toko, stok sparepart, dan tiket masukan dalam satu dashboard terintegrasi.',
+    },
+];
 
-        // Check if address is already coordinates (lat,lon format)
-        if (address.includes(',') && address.split(',').length === 2) {
-            const [latStr, lonStr] = address.split(',');
-            const lat = parseFloat(latStr.trim());
-            const lon = parseFloat(lonStr.trim());
+const workflowSteps = [
+    {
+        step: '01',
+        title: 'Registrasi & Pemetaan Cabang',
+        description: 'Daftarkan perusahaan beserta seluruh lokasi toko atau fasilitas produksi yang menggunakan sistem filter air.',
+    },
+    {
+        step: '02',
+        title: 'Pemasangan & Registrasi QR',
+        description: 'Tim teknis memasang unit filtrasi dan menempelkan QR Code terenkripsi pada setiap titik perangkat.',
+    },
+    {
+        step: '03',
+        title: 'Inspeksi & Perawatan Berkala',
+        description: 'Teknisi mengunjungi lokasi sesuai jadwal, memindai QR unit, mengganti media filter, dan mengunggah bukti kerja.',
+    },
+    {
+        step: '04',
+        title: 'Verifikasi Mutu & Riwayat Digital',
+        description: 'Manajemen memantau hasil pengecekan kualitas air, status persetujuan laporan, dan histori perawatan kapan saja.',
+    },
+];
 
-            if (!isNaN(lat) && !isNaN(lon)) {
-                setCoordinates({ lat, lon });
-                setLoading(false);
-                return;
-            }
-        }
-
-        // Otherwise, geocode the address using Nominatim API
-        axios
-            .get('https://nominatim.openstreetmap.org/search', {
-                params: {
-                    q: address,
-                    format: 'json',
-                    limit: 1,
-                },
-            })
-            .then((response) => {
-                if (response.data && response.data[0]) {
-                    const lat = parseFloat(response.data[0].lat);
-                    const lon = parseFloat(response.data[0].lon);
-                    setCoordinates({ lat, lon });
-                }
-                setLoading(false);
-            })
-            .catch((error) => {
-                console.error('Error fetching location from Nominatim:', error);
-                setLoading(false);
-            });
-    }, [address]);
-
-    if (loading) {
-        return (
-            <div className="flex h-[400px] w-full items-center justify-center rounded bg-gray-100 dark:bg-gray-700">
-                <div className="text-center">
-                    <div className="mx-auto mb-2 h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
-                    <p className="text-gray-600 dark:text-gray-300">Loading map...</p>
-                </div>
-            </div>
-        );
-    }
-
-    if (!coordinates) {
-        return (
-            <div className="flex h-[400px] w-full items-center justify-center rounded bg-gray-100 dark:bg-gray-700">
-                <p className="text-gray-600 dark:text-gray-300">Unable to load map for: {address}</p>
-            </div>
-        );
-    }
-
-    // Menggunakan OpenStreetMap embed dengan koordinat yang lebih spesifik
-    const mapUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${coordinates.lon - 0.002},${coordinates.lat - 0.002},${coordinates.lon + 0.002},${coordinates.lat + 0.002}&layer=mapnik&marker=${coordinates.lat},${coordinates.lon}`;
-    document.title = `Jl berlian raya no 382b sumur batu kemayoran Jakarta pusat`;
-    return (
-        <div className="h-[400px] w-full overflow-hidden rounded-lg shadow-lg">
-            <iframe src={mapUrl} width="100%" height="100%" style={{ border: 0 }} title="Map of Toya Bumi Bersih Office Location" loading="lazy" />
-        </div>
-    );
-};
+const sectors = [
+    {
+        icon: Store,
+        title: 'Jaringan Ritel & F&B',
+        description: 'Standarisasi kualitas air baku untuk ratusan gerai kopi, restoran, dan minimarket dengan kontrol terpusat.',
+    },
+    {
+        icon: Droplets,
+        title: 'Depot & Bisnis Air Minum',
+        description: 'Pemeliharaan membran RO dan sterilisasi UV rutin guna menjaga higienitas air minum setiap hari.',
+    },
+    {
+        icon: Factory,
+        title: 'Pabrik & Manufaktur',
+        description: 'Pengolahan air proses industri skala besar dari sumber air tanah, air payau, hingga desalinasi air laut.',
+    },
+    {
+        icon: Building2,
+        title: 'Gedung & Properti Komersial',
+        description: 'Solusi pengolahan air bersih terpadu untuk kawasan ruko, perhotelan, apartemen, dan fasilitas publik.',
+    },
+];
 
 export default function Welcome() {
     const { auth } = usePage<SharedData>().props || {};
 
     return (
         <>
-            <Head title="Toya Bumi Bersih">
+            <Head title="Toya Bumi Bersih — Sistem Manajemen & Perawatan Filter Air Bisnis">
                 <meta
                     name="description"
-                    content="Layanan perawatan filter air untuk perusahaan & toko. Sistem maintenance otomatis & laporan real-time. Daftar gratis sekarang!"
+                    content="Instalasi dan manajemen perawatan filter air B2B berbasis QR Code untuk jaringan ritel, pabrik, dan properti komersial oleh PT Toya Bumi Bersih."
                 />
-                <link rel="preconnect" href="https://fonts.bunny.net" />
-                <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
             </Head>
-            <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-                {/* Header/Navigation */}
-                <header className="fixed top-0 right-0 left-0 z-50 border-b border-gray-200 bg-white/80 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/80">
-                    <nav className="container mx-auto flex items-center justify-between px-4 py-4">
+
+            <div className="min-h-svh bg-background text-foreground">
+                {/* Header Navigation */}
+                <header className="sticky top-0 z-50 border-b border-border/70 bg-background/90 backdrop-blur-md">
+                    <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+                        <Link href={route('home')} className="flex items-center gap-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none rounded-md">
+                            <img src={logo} alt="Logo Toya Bumi Bersih" className="h-10 w-auto object-contain" />
+                            <div className="hidden flex-col leading-tight sm:flex">
+                                <span className="text-sm font-bold tracking-tight text-foreground">Toya Bumi Bersih</span>
+                                <span className="text-[11px] font-medium text-muted-foreground">IMMS Water Filtration</span>
+                            </div>
+                        </Link>
+
+                        <nav aria-label="Navigasi utama" className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
+                            <a href="#sistem" className="transition-colors hover:text-foreground">
+                                Sistem Filter
+                            </a>
+                            <a href="#layanan" className="transition-colors hover:text-foreground">
+                                Keunggulan IMMS
+                            </a>
+                            <a href="#alur-kerja" className="transition-colors hover:text-foreground">
+                                Cara Kerja
+                            </a>
+                            <a href="#kontak" className="transition-colors hover:text-foreground">
+                                Lokasi & Kontak
+                            </a>
+                        </nav>
+
                         <div className="flex items-center gap-2">
-                            <img src={logo} alt="Toya Bumi Bersih" className="h-20 w-auto object-contain" />
-                        </div>
-                        <div className="flex items-center gap-4">
+                            <AppearanceToggleDropdown />
                             {auth?.user ? (
-                                <Link
-                                    href={route('dashboard')}
-                                    className="inline-block rounded-lg border border-gray-200 px-5 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-white dark:hover:bg-gray-800"
-                                >
-                                    Dashboard
-                                </Link>
+                                <Button asChild size="sm">
+                                    <Link href={route('dashboard')}>
+                                        <span>Buka Dashboard</span>
+                                        <ArrowRight className="size-4" />
+                                    </Link>
+                                </Button>
                             ) : (
                                 <>
-                                    <Link
-                                        href={route('login')}
-                                        className="ext-sm font-medium text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
-                                    >
-                                        Masuk
-                                    </Link>
-                                    <Link
-                                        href={route('register')}
-                                        className="inline-block rounded-lg bg-blue-600 px-10 py-5 text-sm font-medium text-white hover:bg-blue-700 dark:hover:bg-blue-800"
-                                    >
-                                        Daftar
-                                    </Link>
+                                    <Button variant="ghost" size="sm" asChild>
+                                        <Link href={route('login')}>Masuk</Link>
+                                    </Button>
+                                    <Button size="sm" asChild>
+                                        <Link href={route('register')}>Daftar Akun</Link>
+                                    </Button>
                                 </>
                             )}
                         </div>
-                    </nav>
+                    </div>
                 </header>
 
-                {/* Hero Section */}
-                <section className="px-4 pt-32 pb-20">
-                    <div className="container mx-auto max-w-6xl">
-                        <div className="grid items-center gap-12 lg:grid-cols-2">
-                            <div>
-                                <h1 className="mb-6 text-4xl font-bold text-gray-900 lg:text-5xl dark:text-white">
-                                    Jasa Perawatan & Instalasi Filter Air <span className="text-blue-600">Terpercaya</span> untuk Bisnis Anda
+                <main>
+                    {/* Screen 1: Hero Section */}
+                    <section className="flex min-h-[calc(100svh-4rem)] items-center border-b border-border/60 py-14 lg:py-20">
+                        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 sm:px-8 lg:grid-cols-12 lg:gap-12">
+                            <div className="flex flex-col gap-6 lg:col-span-6">
+                                <div className="flex items-center gap-2">
+                                    <Badge variant="info" className="px-3 py-1 text-xs">
+                                        4 Sistem Filtrasi Industri & Komersial
+                                    </Badge>
+                                </div>
+
+                                <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl lg:text-[2.75rem] lg:leading-[1.14]">
+                                    Instalasi & Perawatan Filter Air Bisnis dengan Pelacakan QR Terpusat
                                 </h1>
-                                <p className="mb-8 text-xl text-gray-600 dark:text-gray-300">
-                                    Sistem maintenance modern berbasis QR Code untuk memantau filter air Anda dari mana saja
+
+                                <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+                                    Toya Bumi Bersih memadukan rekayasa pemurnian air (ROSW, ROBW, RTD, Multi-Stage) dengan platform IMMS untuk
+                                    memastikan kualitas air setiap cabang Anda terjaga tanpa jeda operasional.
                                 </p>
-                                <div className="flex flex-wrap gap-4">
-                                    <Link
-                                        href={route('register')}
-                                        className="inline-block rounded-lg bg-blue-600 px-8 py-3 text-base font-medium text-white hover:bg-blue-700 dark:hover:bg-blue-800"
-                                    >
-                                        Daftar Sekarang
-                                    </Link>
-                                    <a
-                                        href="https://wa.me/6289524874998"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-block rounded-lg border border-gray-300 px-8 py-3 text-base font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
-                                    >
-                                        Konsultasi Gratis
-                                    </a>
+
+                                <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
+                                    {auth?.user ? (
+                                        <Button size="lg" asChild>
+                                            <Link href={route('dashboard')}>
+                                                <span>Masuk ke Dashboard IMMS</span>
+                                                <ArrowRight className="size-4" />
+                                            </Link>
+                                        </Button>
+                                    ) : (
+                                        <Button size="lg" asChild>
+                                            <Link href={route('register')}>
+                                                <span>Daftar Akun Bisnis</span>
+                                                <ArrowRight className="size-4" />
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    <Button size="lg" variant="outline" asChild>
+                                        <a href="https://wa.me/6289524874998" target="_blank" rel="noopener noreferrer">
+                                            <MessageCircle className="size-4" />
+                                            <span>Konsultasi Tim Teknis</span>
+                                        </a>
+                                    </Button>
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-4 border-t border-border/70 pt-6">
+                                    <div>
+                                        <p className="text-xl font-bold text-foreground sm:text-2xl">QR Unit</p>
+                                        <p className="text-xs text-muted-foreground">Identitas per cabang</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xl font-bold text-foreground sm:text-2xl">Real-Time</p>
+                                        <p className="text-xs text-muted-foreground">Laporan & foto teknisi</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xl font-bold text-foreground sm:text-2xl">Multi-Site</p>
+                                        <p className="text-xs text-muted-foreground">Monitoring terpusat</p>
+                                    </div>
                                 </div>
                             </div>
-                            <div className="mt-8 flex items-center justify-center">
-                                <Carousel className="w-[320px]">
-                                    <CarouselContent>
-                                        <CarouselItem>
-                                            <div className="flex flex-col items-center">
-                                                <img src={gambar} alt="Toya Bumi Bersih 1" className="mx-auto h-80 w-600 object-contain" />
-                                                <span className="mt-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-                                                    system ROSW = reverse osmosis sea water
-                                                </span>
+
+                            {/* Live Product UI Frame (design-taste-frontend software/service app-frame pattern) */}
+                            <div className="lg:col-span-6">
+                                <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+                                    <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
+                                        <div className="flex items-center gap-2">
+                                            <span className="size-2.5 rounded-full bg-border" />
+                                            <span className="size-2.5 rounded-full bg-border" />
+                                            <span className="size-2.5 rounded-full bg-border" />
+                                            <span className="ml-2 font-mono text-xs text-muted-foreground">imms.toyabumibersih / monitoring</span>
+                                        </div>
+                                        <Badge variant="success">Sistem Aktif</Badge>
+                                    </div>
+
+                                    <div className="flex flex-col gap-4 p-5 sm:p-6">
+                                        <div className="flex items-start justify-between gap-3 rounded-xl border border-border/80 bg-background p-4">
+                                            <div className="flex items-start gap-3">
+                                                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                                                    <QrCode className="size-5" aria-hidden="true" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-semibold text-foreground">Unit RTD-04 • Cabang Kemayoran</p>
+                                                    <p className="text-xs text-muted-foreground">Inspeksi rutin membran RO & karbon aktif</p>
+                                                </div>
                                             </div>
-                                        </CarouselItem>
-                                        <CarouselItem>
-                                            <div className="flex flex-col items-center">
-                                                <img src={gambar2} alt="Toya Bumi Bersih 2" className="mx-auto h-80 w-600 object-contain" />
-                                                <span className="mt-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-                                                    system RTD/ready to drink
-                                                </span>
+                                            <Badge variant="success">Disetujui</Badge>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5">
+                                                <p className="text-xs text-muted-foreground">Kondisi Perangkat</p>
+                                                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                                    <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                                    Optimal (TDS Stabil)
+                                                </p>
                                             </div>
-                                        </CarouselItem>
-                                        <CarouselItem>
-                                            <div className="flex flex-col items-center">
-                                                <img src={gambar3} alt="Toya Bumi Bersih 3" className="mx-auto h-80 w-600 object-contain" />
-                                                <span className="mt-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-                                                    tab filter
-                                                </span>
+                                            <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5">
+                                                <p className="text-xs text-muted-foreground">Jadwal Berikutnya</p>
+                                                <p className="mt-1 text-sm font-semibold text-foreground">Terjadwal Otomatis</p>
                                             </div>
-                                        </CarouselItem>
-                                        <CarouselItem>
-                                            <div className="flex flex-col items-center">
-                                                <img src={gambar4} alt="Toya Bumi Bersih 4" className="mx-auto h-80 w-600 object-contain" />
-                                                <span className="mt-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-                                                    ROBW
-                                                </span>
-                                            </div>
-                                        </CarouselItem>
-                                    </CarouselContent>
-                                    <CarouselPrevious />
-                                    <CarouselNext />
-                                </Carousel>
+                                        </div>
+
+                                        <div className="overflow-hidden rounded-xl border border-border/80 bg-muted/30">
+                                            <img
+                                                src={gambar2}
+                                                alt="Instalasi unit sistem filtrasi air Toya Bumi Bersih"
+                                                className="h-52 w-full object-cover object-center"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
 
-                {/* Keunggulan Section */}
-                <section className="bg-white px-4 py-20 dark:bg-gray-800">
-                    <div className="container mx-auto max-w-6xl">
-                        <h2 className="mb-12 text-center text-3xl font-bold text-gray-900 dark:text-white">Keunggulan Kami</h2>
-                        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <Clock className="mb-4 h-12 w-12 text-blue-600 dark:text-blue-400" />
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Jadwal Perawatan Otomatis</h3>
-                                <p className="text-gray-600 dark:text-gray-300">
-                                    Sistem akan mengingatkan jadwal perawatan filter air secara otomatis
+                    {/* Screen 2: Real Water Filtration Systems Grid (No carousels, no bare captions under images) */}
+                    <section id="sistem" className="border-b border-border/60 bg-muted/25 py-20">
+                        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+                            <div className="mb-12 flex flex-col gap-3 sm:max-w-2xl">
+                                <Badge variant="secondary" className="w-fit">
+                                    Unit & Teknologi Filtrasi
+                                </Badge>
+                                <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                                    Empat Sistem Pengolahan Air Sesuai Karakteristik Sumber Air
+                                </h2>
+                                <p className="text-base text-muted-foreground">
+                                    Setiap unit dirancang dan dirawat sesuai spesifikasi kapasitas harian serta parameter kualitas air di lokasi Anda.
                                 </p>
                             </div>
 
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <QrCode className="mb-4 h-12 w-12 text-blue-600 dark:text-blue-400" />
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">QR Code per Cabang</h3>
-                                <p className="text-gray-600 dark:text-gray-300">Setiap cabang memiliki QR Code unik untuk memudahkan tracking</p>
-                            </div>
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <CheckCircle className="mb-4 h-12 w-12 text-blue-600 dark:text-blue-400" />
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Laporan Teknisi Real-time</h3>
-                                <p className="text-gray-600 dark:text-gray-300">Pantau aktivitas teknisi secara real-time melalui sistem</p>
-                            </div>
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <FileText className="mb-4 h-12 w-12 text-blue-600 dark:text-blue-400" />
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Invoice & Histori Online</h3>
-                                <p className="text-gray-600 dark:text-gray-300">Akses invoice dan histori servis kapan saja dan di mana saja</p>
+                            <div className="grid gap-6 sm:grid-cols-2">
+                                {filtrationSystems.map((item) => (
+                                    <Card key={item.title} className="group hover-lift overflow-hidden py-0 gap-0">
+                                        <div className="aspect-16/10 w-full overflow-hidden border-b border-border/60 bg-muted">
+                                            <img
+                                                src={item.image}
+                                                alt={item.alt}
+                                                loading="lazy"
+                                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.025]"
+                                            />
+                                        </div>
+                                        <CardHeader className="pt-5 pb-2">
+                                            <div className="mb-1">
+                                                <Badge variant="outline" className="text-[11px]">
+                                                    {item.category}
+                                                </Badge>
+                                            </div>
+                                            <CardTitle className="text-lg">{item.title}</CardTitle>
+                                        </CardHeader>
+                                        <CardContent className="pb-6">
+                                            <p className="text-sm leading-relaxed text-muted-foreground">{item.description}</p>
+                                        </CardContent>
+                                    </Card>
+                                ))}
                             </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
 
-                {/* Cara Kerja Section */}
-                <section className="px-4 py-20">
-                    <div className="container mx-auto max-w-6xl">
-                        <h2 className="mb-12 text-center text-3xl font-bold text-gray-900 dark:text-white">Cara Kerja Sistem</h2>
-                        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
-                            <div className="relative">
-                                <div className="rounded-xl bg-white p-6 shadow-lg dark:bg-gray-800">
-                                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-600 dark:bg-blue-900 dark:text-blue-400">
-                                        1
-                                    </div>
-                                    <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Client Daftar</h3>
-                                    <p className="text-gray-600 dark:text-gray-300">Daftar sebagai client dan diverifikasi oleh admin</p>
-                                </div>
-                                <div className="absolute top-1/2 -right-4 hidden h-0.5 w-8 bg-gray-200 lg:block dark:bg-gray-700"></div>
+                    {/* Screen 3: IMMS Platform Capabilities */}
+                    <section id="layanan" className="border-b border-border/60 py-20">
+                        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+                            <div className="mb-12 flex flex-col gap-3 sm:max-w-2xl">
+                                <Badge variant="secondary" className="w-fit">
+                                    Platform IMMS
+                                </Badge>
+                                <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                                    Kontrol Penuh Perawatan Filter Air di Seluruh Cabang
+                                </h2>
+                                <p className="text-base text-muted-foreground">
+                                    Tidak ada lagi jadwal servis terlewat atau catatan kertas yang hilang. Seluruh aktivitas teknisi terdokumentasi
+                                    transparan.
+                                </p>
                             </div>
-                            <div className="relative">
-                                <div className="rounded-xl bg-white p-6 shadow-lg dark:bg-gray-800">
-                                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-600 dark:bg-blue-900 dark:text-blue-400">
-                                        2
-                                    </div>
-                                    <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Atur QR Code</h3>
-                                    <p className="text-gray-600 dark:text-gray-300">Admin mengatur QR Code untuk setiap cabang</p>
-                                </div>
-                                <div className="absolute top-1/2 -right-4 hidden h-0.5 w-8 bg-gray-200 lg:block dark:bg-gray-700"></div>
+
+                            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                                {features.map((feature) => {
+                                    const Icon = feature.icon;
+                                    return (
+                                        <Card key={feature.title} className="hover-lift">
+                                            <CardHeader>
+                                                <div className="mb-2 flex size-11 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                                                    <Icon className="size-5" aria-hidden="true" />
+                                                </div>
+                                                <CardTitle className="text-base">{feature.title}</CardTitle>
+                                            </CardHeader>
+                                            <CardContent>
+                                                <CardDescription className="text-sm leading-relaxed">{feature.description}</CardDescription>
+                                            </CardContent>
+                                        </Card>
+                                    );
+                                })}
                             </div>
-                            <div className="relative">
-                                <div className="rounded-xl bg-white p-6 shadow-lg dark:bg-gray-800">
-                                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-600 dark:bg-blue-900 dark:text-blue-400">
-                                        3
-                                    </div>
-                                    <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Instalasi & Perawatan</h3>
-                                    <p className="text-gray-600 dark:text-gray-300">Teknisi melakukan instalasi dan perawatan sesuai jadwal</p>
-                                </div>
-                                <div className="absolute top-1/2 -right-4 hidden h-0.5 w-8 bg-gray-200 lg:block dark:bg-gray-700"></div>
-                            </div>
+                        </div>
+                    </section>
+
+                    {/* Screen 4: Workflow & Industry Sectors */}
+                    <section id="alur-kerja" className="border-b border-border/60 bg-muted/25 py-20">
+                        <div className="mx-auto flex w-full max-w-6xl flex-col gap-16 px-5 sm:px-8">
                             <div>
-                                <div className="rounded-xl bg-white p-6 shadow-lg dark:bg-gray-800">
-                                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-600 dark:bg-blue-900 dark:text-blue-400">
-                                        4
-                                    </div>
-                                    <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Laporan & Invoice</h3>
-                                    <p className="text-gray-600 dark:text-gray-300">Client menerima laporan dan invoice secara otomatis</p>
+                                <div className="mb-10 flex flex-col gap-3 sm:max-w-2xl">
+                                    <Badge variant="secondary" className="w-fit">
+                                        Alur Operasional
+                                    </Badge>
+                                    <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                                        Cara Kerja Sistem Perawatan Terintegrasi
+                                    </h2>
+                                </div>
+
+                                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                                    {workflowSteps.map((item) => (
+                                        <Card key={item.step} className="relative">
+                                            <CardHeader>
+                                                <span className="font-mono text-xs font-semibold tracking-wider text-primary">
+                                                    LANGKAH {item.step}
+                                                </span>
+                                                <CardTitle className="pt-1 text-base">{item.title}</CardTitle>
+                                            </CardHeader>
+                                            <CardContent>
+                                                <p className="text-sm leading-relaxed text-muted-foreground">{item.description}</p>
+                                            </CardContent>
+                                        </Card>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="mb-8 flex flex-col gap-2">
+                                    <h3 className="text-xl font-bold tracking-tight text-foreground">Sektor Bisnis yang Kami Layani</h3>
+                                    <p className="text-sm text-muted-foreground">
+                                        Solusi skala cabang tunggal hingga jaringan nasional multi-kota.
+                                    </p>
+                                </div>
+
+                                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                                    {sectors.map((sector) => {
+                                        const Icon = sector.icon;
+                                        return (
+                                            <div
+                                                key={sector.title}
+                                                className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-5 shadow-2xs"
+                                            >
+                                                <Icon className="size-5 text-primary" aria-hidden="true" />
+                                                <h4 className="text-sm font-semibold text-foreground">{sector.title}</h4>
+                                                <p className="text-xs leading-relaxed text-muted-foreground">{sector.description}</p>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
 
-                {/* Target Audience Section */}
-                <section className="bg-white px-4 py-20 dark:bg-gray-800">
-                    <div className="container mx-auto max-w-6xl">
-                        <h2 className="mb-12 text-center text-3xl font-bold text-gray-900 dark:text-white">Untuk Siapa Layanan Ini?</h2>
-                        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Perusahaan Retail</h3>
-                                <p className="text-gray-600 dark:text-gray-300">
-                                    Waralaba dan franchise yang membutuhkan manajemen filter air terpusat
-                                </p>
-                            </div>
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Toko Air Minum</h3>
-                                <p className="text-gray-600 dark:text-gray-300">Bisnis air minum isi ulang yang membutuhkan perawatan rutin</p>
-                            </div>
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Pabrik & Industri</h3>
-                                <p className="text-gray-600 dark:text-gray-300">Industri yang membutuhkan sistem pengolahan air terintegrasi</p>
-                            </div>
-                            <div className="rounded-xl bg-gray-50 p-6 dark:bg-gray-700">
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900 dark:text-white">Developer Properti</h3>
-                                <p className="text-gray-600 dark:text-gray-300">Pengembang ruko dan properti yang membutuhkan solusi air bersih</p>
-                            </div>
+                    {/* Screen 5: Office Visit & Closing CTA */}
+                    <section id="kontak" className="py-20">
+                        <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 sm:px-8 lg:grid-cols-12">
+                            <Card className="lg:col-span-5">
+                                <CardHeader>
+                                    <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                                        <MapPin className="size-5" aria-hidden="true" />
+                                    </div>
+                                    <CardTitle className="text-xl">Kantor Operasional Kami</CardTitle>
+                                    <CardDescription>
+                                        Jadwalkan kunjungan survei lokasi atau diskusi kebutuhan sistem filtrasi air bersama engineer kami.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="flex flex-col gap-5">
+                                    <div className="rounded-lg border border-border/80 bg-muted/30 p-4 text-sm">
+                                        <p className="font-semibold text-foreground">PT Toya Bumi Bersih</p>
+                                        <p className="mt-1 text-muted-foreground">Jl. Berlian Raya, Sumur Batu, Kemayoran, Jakarta Pusat</p>
+                                    </div>
+                                    <div className="flex flex-wrap gap-3">
+                                        <Button variant="outline" size="sm" asChild>
+                                            <a
+                                                href="https://www.openstreetmap.org/search?query=Jl+Berlian+Raya+Kemayoran+Jakarta+Pusat"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                <MapPin className="size-4" />
+                                                <span>Lihat Peta Area</span>
+                                            </a>
+                                        </Button>
+                                        <Button variant="outline" size="sm" asChild>
+                                            <a href="https://wa.me/6289524874998" target="_blank" rel="noopener noreferrer">
+                                                <MessageCircle className="size-4" />
+                                                <span>Hubungi via WhatsApp</span>
+                                            </a>
+                                        </Button>
+                                    </div>
+                                </CardContent>
+                            </Card>
+
+                            <Card className="flex flex-col justify-between border-primary/25 bg-primary/5 lg:col-span-7">
+                                <CardHeader>
+                                    <Badge variant="default" className="mb-2 w-fit">
+                                        Mulai Digitalisasi Maintenance
+                                    </Badge>
+                                    <CardTitle className="text-2xl sm:text-3xl">
+                                        Siap Menjaga Kualitas Air Bersih di Seluruh Cabang Bisnis Anda?
+                                    </CardTitle>
+                                    <CardDescription className="pt-1 text-base">
+                                        Buat akun client sekarang untuk menghubungkan cabang toko, menjadwalkan perawatan berkala, dan memantau laporan
+                                        teknisi secara langsung.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="flex flex-wrap items-center gap-3">
+                                    {auth?.user ? (
+                                        <Button size="lg" asChild>
+                                            <Link href={route('dashboard')}>
+                                                <span>Buka Dashboard IMMS</span>
+                                                <ArrowRight className="size-4" />
+                                            </Link>
+                                        </Button>
+                                    ) : (
+                                        <>
+                                            <Button size="lg" asChild>
+                                                <Link href={route('register')}>
+                                                    <span>Daftar Akun Gratis</span>
+                                                    <ArrowRight className="size-4" />
+                                                </Link>
+                                            </Button>
+                                            <Button size="lg" variant="outline" asChild>
+                                                <Link href={route('login')}>Masuk ke Akun</Link>
+                                            </Button>
+                                        </>
+                                    )}
+                                </CardContent>
+                            </Card>
                         </div>
-                    </div>
-                </section>
-
-                {/* Location Section - Posisi yang Strategis */}
-                <section className="px-4 py-20">
-                    <div className="container mx-auto max-w-6xl">
-                        <h2 className="mb-6 text-center text-3xl font-bold text-gray-900 dark:text-white">Lokasi Kantor Kami</h2>
-                        <p className="mb-12 text-center text-xl text-gray-600 dark:text-gray-300">
-                            Kunjungi kantor kami untuk konsultasi langsung tentang kebutuhan filter air bisnis Anda
-                        </p>
-                        <div className="overflow-hidden rounded-xl bg-white shadow-lg dark:bg-gray-800">
-                            <MapView address="-6.160142,106.867702" />
-                        </div>
-                    </div>
-                </section>
-
-                {/* CTA Section */}
-                <section className="px-4 py-20">
-                    <div className="container mx-auto max-w-4xl text-center">
-                        <h2 className="mb-6 text-3xl font-bold text-gray-900 dark:text-white">
-                            Tingkatkan efisiensi perawatan filter air Anda sekarang juga dengan sistem IMMS
-                        </h2>
-                        <Link
-                            href={route('register')}
-                            className="inline-block rounded-lg bg-blue-600 px-8 py-3 text-base font-medium text-white hover:bg-blue-700 dark:hover:bg-blue-800"
-                        >
-                            Daftar Gratis Sekarang
-                        </Link>
-                    </div>
-                </section>
+                    </section>
+                </main>
 
                 {/* Footer */}
-                <footer className="bg-gray-900 px-4 py-12 text-gray-300">
-                    <div className="container mx-auto max-w-6xl">
-                        <div className="grid gap-8 md:grid-cols-4">
-                            <div>
-                                <div className="mb-4 flex items-center gap-2">
-                                    <img src={logo} alt="Toya Bumi Bersih" className="h-50 w-50 object-contain" />
+                <footer className="border-t border-border bg-card py-12 text-card-foreground">
+                    <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+                        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="flex flex-col gap-3 sm:col-span-2">
+                                <div className="flex items-center gap-3">
+                                    <img src={logo} alt="Logo Toya Bumi Bersih" className="h-10 w-auto object-contain" />
+                                    <span className="text-base font-bold tracking-tight">Toya Bumi Bersih</span>
                                 </div>
-                                <p className="text-sm">
-                                    Sistem manajemen perawatan filter air untuk bisnis Anda. Daftar gratis dan nikmati layanan kami.{' '}
+                                <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                                    Layanan instalasi pengolahan air bersih dan sistem manajemen perawatan filter air berbasis QR Code untuk perusahaan
+                                    komersial maupun industri.
                                 </p>
                             </div>
-                            <div>
-                                <h3 className="mb-4 text-lg font-semibold text-white">Layanan</h3>
-                                <ul className="space-y-2">
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Instalasi Filter
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Perawatan Rutin
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Konsultasi
-                                        </Link>
-                                    </li>
-                                </ul>
+
+                            <div className="flex flex-col gap-2.5 text-sm">
+                                <h3 className="font-semibold text-foreground">Navigasi</h3>
+                                <a href="#sistem" className="text-muted-foreground transition-colors hover:text-foreground">
+                                    Sistem Filtrasi Air
+                                </a>
+                                <a href="#layanan" className="text-muted-foreground transition-colors hover:text-foreground">
+                                    Keunggulan Platform IMMS
+                                </a>
+                                <a href="#alur-kerja" className="text-muted-foreground transition-colors hover:text-foreground">
+                                    Alur Kerja Servis
+                                </a>
                             </div>
-                            <div>
-                                <h3 className="mb-4 text-lg font-semibold text-white">Perusahaan</h3>
-                                <ul className="space-y-2">
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Tentang Kami
+
+                            <div className="flex flex-col gap-2.5 text-sm">
+                                <h3 className="font-semibold text-foreground">Akses Sistem</h3>
+                                {auth?.user ? (
+                                    <Link href={route('dashboard')} className="text-muted-foreground transition-colors hover:text-foreground">
+                                        Dashboard Utama
+                                    </Link>
+                                ) : (
+                                    <>
+                                        <Link href={route('login')} className="text-muted-foreground transition-colors hover:text-foreground">
+                                            Masuk Akun
                                         </Link>
-                                    </li>
-                                    <li>
-                                        <a href="https://wa.me/6289524874998" target="_blank" rel="noopener noreferrer" className="hover:text-white">
-                                            Kontak WhatsApp
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Karir
+                                        <Link href={route('register')} className="text-muted-foreground transition-colors hover:text-foreground">
+                                            Registrasi Client
                                         </Link>
-                                    </li>
-                                </ul>
-                            </div>
-                            <div>
-                                <h3 className="mb-4 text-lg font-semibold text-white">Legal</h3>
-                                <ul className="space-y-2">
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Kebijakan Privasi
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <Link href="#" className="hover:text-white">
-                                            Syarat & Ketentuan
-                                        </Link>
-                                    </li>
-                                </ul>
+                                    </>
+                                )}
+                                <a
+                                    href="https://wa.me/6289524874998"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-muted-foreground transition-colors hover:text-foreground"
+                                >
+                                    Kontak WhatsApp Teknis
+                                </a>
                             </div>
                         </div>
-                        <div className="mt-12 border-t border-gray-800 pt-8 text-center">
-                            <p className="text-gray-400">© {new Date().getFullYear()} Toya Bumi Bersih. All rights reserved.</p>
+
+                        <div className="mt-10 flex flex-col items-center justify-between gap-2 border-t border-border/70 pt-6 text-xs text-muted-foreground sm:flex-row">
+                            <p>© {new Date().getFullYear()} PT Toya Bumi Bersih. Seluruh hak cipta dilindungi.</p>
+                            <p>Kemayoran, Jakarta Pusat</p>
                         </div>
                     </div>
                 </footer>

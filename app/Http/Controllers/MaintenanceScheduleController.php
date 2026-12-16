@@ -5,14 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\MaintenanceSchedule;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Redirect;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
-use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class MaintenanceScheduleController extends Controller
 {
@@ -26,9 +26,7 @@ class MaintenanceScheduleController extends Controller
         $query = MaintenanceSchedule::with(['store', 'technician']);
 
         // Role-based filter
-        if ($user->hasRole('Client')) {
-            $query->whereHas('store', fn ($q) => $q->where('company_id', $user->company_id));
-        } elseif ($user->hasRole('technician')) {
+        if (! $user->hasAnyRole(['super-admin', 'admin'])) {
             $query->where('user_id', $user->id);
         }
 
@@ -70,6 +68,7 @@ class MaintenanceScheduleController extends Controller
     public function show(MaintenanceSchedule $schedule): RedirectResponse
     {
         $this->authorize('update', $schedule);
+
         return Redirect::route('schedules.edit', $schedule->id);
     }
 
@@ -91,13 +90,14 @@ class MaintenanceScheduleController extends Controller
         $this->authorize('update', $schedule);
         $data = $this->validateSchedule($request, true);
 
-        if (($data['status'] ?? null) === 'completed' && !isset($data['completed_at'])) {
+        if (($data['status'] ?? null) === 'completed' && ! isset($data['completed_at'])) {
             if (is_null($schedule->completed_at)) {
                 $data['completed_at'] = now();
             }
         }
 
         $schedule->update($data);
+
         return Redirect::route('schedules.index')->with('message', 'Schedule updated.');
     }
 
@@ -125,10 +125,11 @@ class MaintenanceScheduleController extends Controller
 
     private function validateSchedule(Request $request, bool $isUpdate = false): array
     {
+        $requiredIfPresent = $isUpdate ? ['sometimes', 'required'] : ['required'];
         $rules = [
-            'store_id' => [$isUpdate ? 'sometimes' : 'required', 'exists:stores,id'],
+            'store_id' => [...$requiredIfPresent, 'exists:stores,id'],
             'user_id' => ['nullable', 'exists:users,id'],
-            'scheduled_at' => [$isUpdate ? 'sometimes' : 'required', 'date'],
+            'scheduled_at' => [...$requiredIfPresent, 'date'],
             'completed_at' => ['nullable', 'date', 'after_or_equal:scheduled_at'],
             'notes' => ['nullable', 'string'],
             'status' => ['sometimes', 'required', Rule::in(MaintenanceSchedule::STATUSES)],

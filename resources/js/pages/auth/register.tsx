@@ -1,14 +1,12 @@
-import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
-
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
-import LoadingOverlay from '@/components/loading-overlay';
+import { Head, useForm } from '@inertiajs/react';
+import { Loader2, UserPlus } from 'lucide-react';
+import { FormEventHandler } from 'react';
 
 type RegisterForm = {
     name: string;
@@ -33,108 +31,89 @@ export default function Register() {
     };
 
     return (
-        <AuthLayout title="Buat Akun Baru" description="Masukkan detail Anda untuk membuat akun baru">
-            <Head title="Daftar" />
-            <LoadingOverlay isLoading={processing} />
-            
-            <form className="flex flex-col gap-6" onSubmit={submit}>
-                <div className="grid gap-6">
-                    <div className="grid gap-2">
-                        <Label htmlFor="name" className="text-sm font-medium">Nama Lengkap</Label>
+        <AuthLayout title="Buat Akun Client Baru" description="Daftarkan bisnis Anda untuk memantau instalasi & perawatan filter air.">
+            <Head title="Daftar Akun" />
+
+            <form className="flex flex-col gap-5" onSubmit={submit}>
+                <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="name">Nama Lengkap / PIC</Label>
                         <Input
                             id="name"
                             type="text"
                             required
                             autoFocus
-                            tabIndex={1}
                             autoComplete="name"
                             value={data.name}
                             onChange={(e) => setData('name', e.target.value)}
                             disabled={processing}
-                            placeholder="Nama lengkap Anda"
-                            className="h-11 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 focus:border-blue-500 dark:focus:border-blue-400 transition-colors duration-200"
+                            placeholder="Masukkan nama lengkap"
+                            className="h-10"
+                            aria-invalid={Boolean(errors.name)}
                         />
-                        <InputError message={errors.name} className="mt-2" />
+                        <InputError message={errors.name} />
                     </div>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="email" className="text-sm font-medium">Email</Label>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="email">Alamat Email</Label>
                         <Input
                             id="email"
                             type="email"
                             required
-                            tabIndex={2}
                             autoComplete="email"
                             value={data.email}
                             onChange={(e) => setData('email', e.target.value)}
                             disabled={processing}
-                            placeholder="email@example.com"
-                            className="h-11 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 focus:border-blue-500 dark:focus:border-blue-400 transition-colors duration-200"
+                            placeholder="nama@perusahaan.com"
+                            className="h-10"
+                            aria-invalid={Boolean(errors.email)}
                         />
                         <InputError message={errors.email} />
                     </div>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="password" className="text-sm font-medium">Kata Sandi</Label>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="password">Kata Sandi</Label>
                         <Input
                             id="password"
                             type="password"
                             required
-                            tabIndex={3}
                             autoComplete="new-password"
                             value={data.password}
                             onChange={(e) => setData('password', e.target.value)}
                             disabled={processing}
-                            placeholder="••••••••"
-                            className="h-11 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 focus:border-blue-500 dark:focus:border-blue-400 transition-colors duration-200"
+                            placeholder="Minimal 8 karakter"
+                            className="h-10"
+                            aria-invalid={Boolean(errors.password)}
                         />
                         <InputError message={errors.password} />
                     </div>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="password_confirmation" className="text-sm font-medium">Konfirmasi Kata Sandi</Label>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="password_confirmation">Konfirmasi Kata Sandi</Label>
                         <Input
                             id="password_confirmation"
                             type="password"
                             required
-                            tabIndex={4}
                             autoComplete="new-password"
                             value={data.password_confirmation}
                             onChange={(e) => setData('password_confirmation', e.target.value)}
                             disabled={processing}
-                            placeholder="••••••••"
-                            className="h-11 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 focus:border-blue-500 dark:focus:border-blue-400 transition-colors duration-200"
+                            placeholder="Ulangi kata sandi"
+                            className="h-10"
+                            aria-invalid={Boolean(errors.password_confirmation)}
                         />
                         <InputError message={errors.password_confirmation} />
                     </div>
 
-                    <Button 
-                        type="submit" 
-                        className="mt-2 w-full h-11 bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-medium transition-colors duration-200" 
-                        tabIndex={5} 
-                        disabled={processing}
-                    >
-                        {processing ? (
-                            <>
-                                <LoaderCircle className="h-4 w-4 animate-spin mr-2" />
-                                Memproses...
-                            </>
-                        ) : (
-                            'Buat Akun'
-                        )}
+                    <Button type="submit" size="lg" className="mt-1 w-full" disabled={processing}>
+                        {processing ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
+                        <span>{processing ? 'Mendaftarkan...' : 'Daftar Akun'}</span>
                     </Button>
                 </div>
 
-                <div className="text-center text-sm text-gray-600 dark:text-gray-400">
-                    Sudah punya akun?{' '}
-                    <TextLink 
-                        href={route('login')} 
-                        className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors duration-200" 
-                        tabIndex={6}
-                    >
-                        Masuk
-                    </TextLink>
-                </div>
+                <p className="text-center text-sm text-muted-foreground">
+                    Sudah memiliki akun? <TextLink href={route('login')}>Masuk di sini</TextLink>
+                </p>
             </form>
         </AuthLayout>
     );

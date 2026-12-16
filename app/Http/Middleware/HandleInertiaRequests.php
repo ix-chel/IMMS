@@ -55,7 +55,7 @@ class HandleInertiaRequests extends Middleware
             $user->load(['roles', 'permissions']);
 
             $sharedData['auth'] = [
-                'user'      => $user->only('id', 'name', 'email'),
+                'user'      => $user->only('id', 'name', 'email', 'email_verified_at'),
                 'role_name' => $user->getRoleNames()->first(),
             ];
 

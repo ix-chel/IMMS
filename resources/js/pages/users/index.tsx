@@ -1,175 +1,277 @@
-import React, { useState } from 'react';
-import { Link, Head } from '@inertiajs/react';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { PaginationBar } from '@/components/pagination-bar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
-import { PageProps, User } from '@/types';
-import { Plus, Search, Edit, Trash2 } from 'lucide-react';
-import { type BreadcrumbItem } from '@/types';
-import { router } from '@inertiajs/react';
+import { type BreadcrumbItem, type PageProps, type PaginationLink, type User } from '@/types';
+import { Head, Link, router } from '@inertiajs/react';
+import { Pencil, RotateCcw, Search, Trash2, UserPlus, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 interface UserData extends User {
     roles: string[];
     company?: {
+        id?: number;
         name: string;
-    };
+    } | null;
 }
 
 interface IndexProps extends PageProps {
     users: {
         data: UserData[];
-        links: any;
+        links?: PaginationLink[];
+        from?: number;
+        to?: number;
+        total?: number;
+        prev_page_url?: string | null;
+        next_page_url?: string | null;
     };
     filters: {
         search?: string;
         role?: string;
         company_id?: string;
     };
-    roles: { value: string; label: string; }[];
-    companies: { id: number; name: string; }[];
+    roles: { value: string; label: string }[];
+    companies: { id: number; name: string }[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Users',
-        href: route('users.index'),
-    },
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Pengguna & Akses', href: '/users' },
 ];
 
-export default function Index({ auth, users, filters, roles, companies }: IndexProps) {
-    const [searchTerm, setSearchTerm] = useState(filters.search || '');
-    const [selectedRole, setSelectedRole] = useState(filters.role || '');
-    const [selectedCompany, setSelectedCompany] = useState(filters.company_id || '');
+const ROLE_VARIANT: Record<string, 'default' | 'info' | 'success' | 'secondary'> = {
+    'super-admin': 'default',
+    admin: 'info',
+    technician: 'success',
+    client: 'secondary',
+};
+
+export default function Index({ auth, users, filters, roles = [], companies = [] }: IndexProps) {
+    const [searchTerm, setSearchTerm] = useState(filters?.search || '');
+    const [selectedRole, setSelectedRole] = useState(filters?.role || '');
+    const [selectedCompany, setSelectedCompany] = useState(filters?.company_id ? String(filters.company_id) : '');
+    const [deleteTarget, setDeleteTarget] = useState<UserData | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const isFirstRender = useRef(true);
+
+    useEffect(() => {
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            router.get(
+                route('users.index'),
+                {
+                    search: searchTerm.trim() || undefined,
+                    role: selectedRole || undefined,
+                    company_id: selectedCompany || undefined,
+                },
+                { preserveState: true, replace: true, preserveScroll: true },
+            );
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchTerm, selectedRole, selectedCompany]);
+
+    const hasFilters = Boolean(searchTerm || selectedRole || selectedCompany);
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setSelectedRole('');
+        setSelectedCompany('');
+    };
+
+    const handleConfirmDelete = () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        router.delete(route('users.destroy', deleteTarget.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setIsDeleting(false);
+                setDeleteTarget(null);
+            },
+        });
+    };
 
     return (
-        <AppLayout user={auth.user} breadcrumbs={breadcrumbs}>
-            <Head title="Manajemen User" />
-            <div className="flex h-full flex-1 flex-col gap-6 p-6 bg-gray-100 dark:bg-gray-900">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Manajemen User</h1>
-                        <p className="text-gray-500 dark:text-gray-400 mt-1">Kelola pengguna sistem</p>
-                    </div>
-                    <Link
-                        href={route('users.create')}
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition duration-150"
-                    >
-                        <Plus className="w-5 h-5" />
-                        <span>Tambah User</span>
-                    </Link>
-                </div>
+        <AppLayout user={auth?.user} breadcrumbs={breadcrumbs}>
+            <Head title="Manajemen Pengguna" />
 
-                {/* Filter dan Pencarian */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                        <input
-                            type="text"
-                            placeholder="Cari user..."
+            <PageHeader
+                title="Manajemen Pengguna & Hak Akses"
+                description="Kelola akun admin, teknisi lapangan, serta perwakilan perusahaan klien."
+                actions={
+                    <Button asChild>
+                        <Link href={route('users.create')}>
+                            <UserPlus className="size-4" />
+                            <span>Tambah Pengguna</span>
+                        </Link>
+                    </Button>
+                }
+            />
+
+            {/* Filter Bar */}
+            <Card className="py-4">
+                <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+                    <div className="relative lg:col-span-5">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            placeholder="Cari nama atau alamat email pengguna..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-300"
+                            className="pl-9"
                         />
                     </div>
-                    <select
-                        value={selectedRole}
-                        onChange={(e) => setSelectedRole(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-300"
-                    >
-                        <option value="">Semua Role</option>
-                        {roles.map(role => (
-                            <option key={role.value} value={role.value}>{role.label}</option>
-                        ))}
-                    </select>
-                    <select
-                        value={selectedCompany}
-                        onChange={(e) => setSelectedCompany(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-300"
-                    >
-                        <option value="">Semua Perusahaan</option>
-                        {companies.map(company => (
-                            <option key={company.id} value={company.id}>{company.name}</option>
-                        ))}
-                    </select>
-                </div>
 
-                {/* Tabel User */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
-                    <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                        <thead className="bg-gray-50 dark:bg-gray-700">
-                            <tr>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Nama</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Email</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Role</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Perusahaan</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            {users.data.map((user) => (
-                                <tr key={user.id}>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{user.name}</div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">{user.email}</div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="flex gap-1">
-                                            {user.roles.map((role) => (
-                                                <span key={role} className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
-                                                    {role}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">{user.company?.name || '-'}</div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                        <div className="flex gap-2">
-                                            <Link
-                                                href={route('users.edit', user.id)}
-                                                className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
-                                            >
-                                                <Edit className="w-5 h-5" />
-                                            </Link>
-                                            <button
-                                                onClick={() => {
-                                                    if (confirm('Apakah Anda yakin ingin menghapus user ini?')) {
-                                                        router.delete(route('users.destroy', user.id), {
-                                                            onSuccess: () => router.reload()
-                                                        });
-                                                    }
-                                                }}
-                                                className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300"
-                                            >
-                                                <Trash2 className="w-5 h-5" />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Pagination */}
-                {users.links && users.links.length > 1 && (
-                    <div className="flex justify-center mt-4 gap-1 flex-wrap">
-                        {users.links.map((link: any, idx: number) => (
-                            <button
-                                key={idx}
-                                disabled={!link.url}
-                                onClick={() => link.url && router.visit(link.url)}
-                                className={`px-3 py-1 rounded border text-sm font-medium transition
-                                    ${link.active ? 'bg-blue-600 text-white' : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-blue-100 dark:hover:bg-blue-800'}
-                                    ${!link.url ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                dangerouslySetInnerHTML={{ __html: link.label }}
-                            />
-                        ))}
+                    <div className="lg:col-span-3">
+                        <Select value={selectedRole || 'all'} onValueChange={(val) => setSelectedRole(val === 'all' ? '' : val)}>
+                            <SelectTrigger aria-label="Filter role pengguna">
+                                <SelectValue placeholder="Semua Peran (Role)" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="all">Semua Peran</SelectItem>
+                                    {roles.map((role) => (
+                                        <SelectItem key={role.value} value={role.value}>
+                                            {role.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
                     </div>
-                )}
-            </div>
+
+                    <div className="flex items-center gap-2 lg:col-span-4">
+                        <Select value={selectedCompany || 'all'} onValueChange={(val) => setSelectedCompany(val === 'all' ? '' : val)}>
+                            <SelectTrigger aria-label="Filter perusahaan">
+                                <SelectValue placeholder="Semua Perusahaan" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="all">Semua Perusahaan</SelectItem>
+                                    {companies.map((company) => (
+                                        <SelectItem key={company.id} value={String(company.id)}>
+                                            {company.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="icon" onClick={resetFilters} aria-label="Reset filter">
+                                <RotateCcw className="size-4" />
+                            </Button>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {users.data.length === 0 ? (
+                <EmptyState
+                    icon={Users}
+                    title="Tidak ada pengguna ditemukan"
+                    description={
+                        hasFilters
+                            ? 'Tidak ditemukan akun pengguna yang cocok dengan filter pencarian.'
+                            : 'Tambahkan akun pengguna baru untuk memberikan akses ke sistem IMMS.'
+                    }
+                    action={
+                        hasFilters ? (
+                            <Button variant="outline" onClick={resetFilters}>
+                                Reset Filter
+                            </Button>
+                        ) : (
+                            <Button asChild>
+                                <Link href={route('users.create')}>
+                                    <UserPlus className="size-4" />
+                                    <span>Tambah Pengguna</span>
+                                </Link>
+                            </Button>
+                        )
+                    }
+                />
+            ) : (
+                <Card>
+                    <CardContent className="flex flex-col gap-4">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Nama Pengguna</TableHead>
+                                    <TableHead>Alamat Email</TableHead>
+                                    <TableHead>Peran (Role)</TableHead>
+                                    <TableHead>Perusahaan</TableHead>
+                                    <TableHead className="text-right">Aksi</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {users.data.map((user) => (
+                                    <TableRow key={user.id}>
+                                        <TableCell className="font-medium text-foreground">{user.name}</TableCell>
+                                        <TableCell className="text-muted-foreground">{user.email}</TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-wrap gap-1">
+                                                {(user.roles || []).map((role) => (
+                                                    <Badge key={role} variant={ROLE_VARIANT[role] ?? 'outline'} className="capitalize">
+                                                        {role.replace('-', ' ')}
+                                                    </Badge>
+                                                ))}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="text-sm text-muted-foreground">{user.company?.name || 'Internal / Pusat'}</TableCell>
+                                        <TableCell className="text-right">
+                                            <div className="inline-flex items-center justify-end gap-1">
+                                                <Button variant="ghost" size="icon" className="size-8" asChild>
+                                                    <Link href={route('users.edit', user.id)} aria-label={`Edit ${user.name}`}>
+                                                        <Pencil className="size-4" />
+                                                    </Link>
+                                                </Button>
+                                                {auth?.user?.id !== user.id && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                        onClick={() => setDeleteTarget(user)}
+                                                        aria-label={`Hapus ${user.name}`}
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+
+                        <PaginationBar
+                            links={users.links}
+                            from={users.from}
+                            to={users.to}
+                            total={users.total}
+                            prevUrl={users.prev_page_url}
+                            nextUrl={users.next_page_url}
+                        />
+                    </CardContent>
+                </Card>
+            )}
+
+            <ConfirmDeleteDialog
+                open={Boolean(deleteTarget)}
+                onOpenChange={(open) => !open && setDeleteTarget(null)}
+                title="Hapus Akun Pengguna?"
+                description={`Apakah Anda yakin ingin menghapus akun "${deleteTarget?.name}" (${deleteTarget?.email})?`}
+                isProcessing={isDeleting}
+                onConfirm={handleConfirmDelete}
+            />
         </AppLayout>
     );
 }

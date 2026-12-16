@@ -4,26 +4,27 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class QRScanHistory extends Model
 {
     use HasFactory;
 
+    protected $table = 'qr_scan_histories';
+
     protected $fillable = [
         'store_qr_id',
         'user_id',
         'scanned_at',
-        'notes'
+        'notes',
     ];
 
     protected $casts = [
-        'scanned_at' => 'datetime'
+        'scanned_at' => 'datetime',
     ];
 
     public function storeQR()
     {
-        return $this->belongsTo(StoreQR::class);
+        return $this->belongsTo(StoreQR::class, 'store_qr_id');
     }
 
     public function scanner()
@@ -35,4 +36,4 @@ class QRScanHistory extends Model
     {
         return $this->storeQR->store();
     }
-} 
+}

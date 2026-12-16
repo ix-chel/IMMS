@@ -2,23 +2,31 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Feedback;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreFeedbackRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('create', \App\Models\Feedback::class);
+        return $this->user()->can('create', Feedback::class);
     }
 
     public function rules(): array
     {
+        $store = Rule::exists('stores', 'id');
+
+        if (! $this->user()->hasRole('super-admin')) {
+            $store->where('company_id', $this->user()->company_id);
+        }
+
         return [
-            'maintenance_schedule_id' => 'nullable|exists:maintenance_schedules,id',
-            'store_id'               => 'nullable|exists:stores,id',
-            'type'                   => 'required|string|in:bug_report,suggestion,complaint,compliment',
-            'rating'                 => 'nullable|integer|min:1|max:5',
-            'comment'                => 'required|string|min:10|max:5000',
+            'store_id' => ['required', 'integer', $store],
+            'type' => ['required', 'string', Rule::in(Feedback::TYPES)],
+            'comment' => 'required|string|min:10|max:5000',
+            'admin_response' => 'prohibited',
+            'status' => 'prohibited',
         ];
     }
 }

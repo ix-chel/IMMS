@@ -1,21 +1,19 @@
 import InputError from '@/components/input-error';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { type BreadcrumbItem } from '@/types';
 import { Transition } from '@headlessui/react';
 import { Head, useForm } from '@inertiajs/react';
+import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { FormEventHandler, useRef } from 'react';
 
-import HeadingSmall from '@/components/heading-small';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-
 const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Password settings',
-        href: '/settings/password',
-    },
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Kata Sandi', href: '/settings/password' },
 ];
 
 export default function Password() {
@@ -34,13 +32,13 @@ export default function Password() {
         put(route('password.update'), {
             preserveScroll: true,
             onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
+            onError: (errs) => {
+                if (errs.password) {
                     reset('password', 'password_confirmation');
                     passwordInput.current?.focus();
                 }
 
-                if (errors.current_password) {
+                if (errs.current_password) {
                     reset('current_password');
                     currentPasswordInput.current?.focus();
                 }
@@ -50,78 +48,82 @@ export default function Password() {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Profile settings" />
+            <Head title="Pengaturan Kata Sandi" />
 
             <SettingsLayout>
-                <div className="space-y-6">
-                    <HeadingSmall title="Update password" description="Ensure your account is using a long, random password to stay secure" />
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-base">Perbarui Kata Sandi</CardTitle>
+                        <CardDescription>Gunakan kata sandi yang panjang dan kombinasi karakter acak agar akun tetap aman.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={updatePassword} className="flex flex-col gap-5">
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="current_password">Kata Sandi Saat Ini</Label>
+                                <Input
+                                    id="current_password"
+                                    ref={currentPasswordInput}
+                                    value={data.current_password}
+                                    onChange={(e) => setData('current_password', e.target.value)}
+                                    type="password"
+                                    autoComplete="current-password"
+                                    placeholder="Kata sandi saat ini"
+                                    aria-invalid={Boolean(errors.current_password)}
+                                />
+                                <InputError message={errors.current_password} />
+                            </div>
 
-                    <form onSubmit={updatePassword} className="space-y-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="current_password">Current password</Label>
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="password">Kata Sandi Baru</Label>
+                                <Input
+                                    id="password"
+                                    ref={passwordInput}
+                                    value={data.password}
+                                    onChange={(e) => setData('password', e.target.value)}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    placeholder="Minimal 8 karakter"
+                                    aria-invalid={Boolean(errors.password)}
+                                />
+                                <InputError message={errors.password} />
+                            </div>
 
-                            <Input
-                                id="current_password"
-                                ref={currentPasswordInput}
-                                value={data.current_password}
-                                onChange={(e) => setData('current_password', e.target.value)}
-                                type="password"
-                                className="mt-1 block w-full"
-                                autoComplete="current-password"
-                                placeholder="Current password"
-                            />
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="password_confirmation">Konfirmasi Kata Sandi Baru</Label>
+                                <Input
+                                    id="password_confirmation"
+                                    value={data.password_confirmation}
+                                    onChange={(e) => setData('password_confirmation', e.target.value)}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    placeholder="Ulangi kata sandi baru"
+                                    aria-invalid={Boolean(errors.password_confirmation)}
+                                />
+                                <InputError message={errors.password_confirmation} />
+                            </div>
 
-                            <InputError message={errors.current_password} />
-                        </div>
+                            <div className="flex items-center gap-4 pt-1">
+                                <Button type="submit" disabled={processing}>
+                                    {processing ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+                                    <span>Simpan Kata Sandi</span>
+                                </Button>
 
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">New password</Label>
-
-                            <Input
-                                id="password"
-                                ref={passwordInput}
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                type="password"
-                                className="mt-1 block w-full"
-                                autoComplete="new-password"
-                                placeholder="New password"
-                            />
-
-                            <InputError message={errors.password} />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="password_confirmation">Confirm password</Label>
-
-                            <Input
-                                id="password_confirmation"
-                                value={data.password_confirmation}
-                                onChange={(e) => setData('password_confirmation', e.target.value)}
-                                type="password"
-                                className="mt-1 block w-full"
-                                autoComplete="new-password"
-                                placeholder="Confirm password"
-                            />
-
-                            <InputError message={errors.password_confirmation} />
-                        </div>
-
-                        <div className="flex items-center gap-4">
-                            <Button disabled={processing}>Save password</Button>
-
-                            <Transition
-                                show={recentlySuccessful}
-                                enter="transition ease-in-out"
-                                enterFrom="opacity-0"
-                                leave="transition ease-in-out"
-                                leaveTo="opacity-0"
-                            >
-                                <p className="text-sm text-neutral-600">Saved</p>
-                            </Transition>
-                        </div>
-                    </form>
-                </div>
+                                <Transition
+                                    show={recentlySuccessful}
+                                    enter="transition ease-in-out duration-200"
+                                    enterFrom="opacity-0"
+                                    leave="transition ease-in-out duration-200"
+                                    leaveTo="opacity-0"
+                                >
+                                    <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                                        <CheckCircle2 className="size-4" />
+                                        Tersimpan
+                                    </p>
+                                </Transition>
+                            </div>
+                        </form>
+                    </CardContent>
+                </Card>
             </SettingsLayout>
         </AppLayout>
     );

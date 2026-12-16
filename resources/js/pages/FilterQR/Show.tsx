@@ -1,35 +1,38 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
-import { QrCode, Download, LoaderCircle, Calendar, MapPin, User, Phone, Mail, FileText } from 'lucide-react';
-import LoadingOverlay from '@/components/loading-overlay';
-import { Textarea } from '@/components/ui/textarea';
+import InputError from '@/components/input-error';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import AppLayout from '@/layouts/app-layout';
+import { type BreadcrumbItem } from '@/types';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Download, Loader2, QrCode, Save } from 'lucide-react';
+import { useState } from 'react';
 
-interface Store {
+interface StoreInfo {
     id: number;
     name: string;
     address: string;
     contact_person: string;
 }
 
-interface Filter {
+interface FilterInfo {
     id: number;
     name: string;
     type: string;
 }
 
-interface FilterQR {
+interface FilterQRDetail {
     id: number;
     qr_code: string;
     store_id: number;
-    store?: Store;
+    store?: StoreInfo;
     filter_id: number;
-    filter?: Filter;
+    filter?: FilterInfo;
     status: string;
     last_scan_at: string | null;
     installation_date: string | null;
@@ -38,14 +41,18 @@ interface FilterQR {
     contact_person?: string;
     contact_phone?: string;
     contact_email?: string;
-    qr_path?: string; // Added qr_path to the interface
+    qr_path?: string;
 }
 
-interface Props {
-    qr: FilterQR;
-}
+export default function ShowFilterQR({ qr }: { qr: FilterQRDetail }) {
+    const [imageError, setImageError] = useState(false);
 
-export default function Show({ qr }: Props) {
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Dashboard', href: '/dashboard' },
+        { title: 'QR Code Filter', href: '/FilterQR' },
+        { title: qr.qr_code, href: `/FilterQR/${qr.id}` },
+    ];
+
     const { data, setData, put, processing, errors } = useForm({
         status: qr.status || 'active',
         notes: qr.notes || '',
@@ -56,278 +63,181 @@ export default function Show({ qr }: Props) {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!data.status) {
-            return;
-        }
         put(route('FilterQR.update', qr.id));
     };
 
-    // Tambahkan path gambar QR code
-    const qrImagePath = qr.qr_path
-        ? `/storage/${qr.qr_path}`
-        : `/storage/qrcodes/${qr.id}.png`;
+    const qrImageUrl = qr.qr_path ? `/storage/${qr.qr_path}` : `/storage/qrcodes/${qr.id}.png`;
+
+    const statusBadge =
+        qr.status === 'active' ? (
+            <Badge variant="success">Aktif</Badge>
+        ) : qr.status === 'expired' ? (
+            <Badge variant="destructive">Kedaluwarsa</Badge>
+        ) : (
+            <Badge variant="secondary">Nonaktif</Badge>
+        );
 
     return (
-        <AppLayout>
-            <Head title="Detail QR Code" />
-            <LoadingOverlay isLoading={processing} message="Memperbarui status..." />
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title={`Detail QR — ${qr.qr_code}`} />
 
-            <div className="container mx-auto py-6">
-                <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Detail QR Code</h1>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            Informasi lengkap tentang QR Code filter
-                        </p>
-                    </div>
-                    <div className="flex gap-2">
-                        <Button
-                            variant="outline"
-                            onClick={() => window.history.back()}
-                        >
-                            Kembali
-                        </Button>
+            <PageHeader
+                title={`Unit QR: ${qr.qr_code}`}
+                description={`${qr.store?.name || 'Cabang'} • ${qr.filter?.name || 'Unit Filter'}`}
+                backHref={route('FilterQR.index')}
+                backLabel="Kembali ke Daftar QR"
+                badge={statusBadge}
+                actions={
+                    <Button variant="outline" asChild>
                         <a href={route('FilterQR.download', { filterQR: qr.id })} target="_blank" rel="noopener noreferrer">
-                            <Button variant="default">
-                                <Download className="w-4 h-4 mr-2" />
-                                Download QR
-                            </Button>
+                            <Download className="size-4" />
+                            <span>Unduh Label QR</span>
                         </a>
-                    </div>
-                </div>
+                    </Button>
+                }
+            />
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Informasi QR Code</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-6">
-                                <div className="flex flex-col items-center space-y-2">
-                                    <div className="p-4 bg-white rounded-lg border border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-                                        {/* Gambar QR code asli */}
-                                        <img
-                                            src={qrImagePath}
-                                            alt={`QR Code ${qr.id}`}
-                                            className="w-32 h-32 object-contain"
-                                            onError={(e) => {
-                                                // fallback jika gambar tidak ditemukan
-                                                (e.target as HTMLImageElement).src = '/storage/qrcodes/placeholder.png';
-                                            }}
-                                            onLoad={(e) => {
-                                                console.log('QR Code loaded successfully:', qrImagePath);
-                                            }}
-                                        />
-                                    </div>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">ID: {qr.qr_code}</p>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                {/* Left Column: High-Contrast Scannable QR Card & Metadata */}
+                <Card className="lg:col-span-5">
+                    <CardHeader>
+                        <CardTitle className="text-base">Label QR & Spesifikasi</CardTitle>
+                        <CardDescription>Latar putih dipertahankan agar kode QR tetap mudah dipindai kamera teknisi.</CardDescription>
+                    </CardHeader>
+
+                    <CardContent className="flex flex-col gap-5">
+                        <div className="mx-auto flex flex-col items-center rounded-xl border border-border bg-white p-5 shadow-xs">
+                            {!imageError ? (
+                                <img
+                                    src={qrImageUrl}
+                                    alt={`QR Code ${qr.qr_code}`}
+                                    className="size-48 object-contain"
+                                    onError={() => setImageError(true)}
+                                />
+                            ) : (
+                                <div className="flex size-48 flex-col items-center justify-center gap-2 text-slate-400">
+                                    <QrCode className="size-16" />
+                                    <span className="text-xs font-medium text-slate-500">Pratinjau gambar belum tersedia</span>
                                 </div>
+                            )}
+                            <span className="mt-2 font-mono text-xs font-semibold text-slate-800">{qr.qr_code}</span>
+                        </div>
 
-                                <div>
-                                    <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Toko/Cabang</h3>
-                                    <div className="mt-1">
-                                        <div className="font-medium text-gray-900 dark:text-white">{qr.store?.name}</div>
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">{qr.store?.address}</div>
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">
-                                            PIC: {qr.store?.contact_person}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Filter</h3>
-                                    <div className="mt-1">
-                                        <div className="font-medium text-gray-900 dark:text-white">{qr.filter?.name}</div>
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">{qr.filter?.type}</div>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Kontak</h3>
-                                    <div className="mt-1 space-y-2">
-                                        <div className="flex items-center text-sm">
-                                            <User className="w-4 h-4 mr-2 text-gray-400" />
-                                            {qr.contact_person || '-'}
-                                        </div>
-                                        <div className="flex items-center text-sm">
-                                            <Phone className="w-4 h-4 mr-2 text-gray-400" />
-                                            {qr.contact_phone || '-'}
-                                        </div>
-                                        <div className="flex items-center text-sm">
-                                            <Mail className="w-4 h-4 mr-2 text-gray-400" />
-                                            {qr.contact_email || '-'}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Status</h3>
-                                        <Badge
-                                            variant={
-                                                qr.status === 'active'
-                                                    ? 'default'
-                                                    : qr.status === 'inactive'
-                                                    ? 'secondary'
-                                                    : 'destructive'
-                                            }
-                                            className="mt-1"
-                                        >
-                                            {qr.status === 'active' ? 'Aktif' : 
-                                             qr.status === 'inactive' ? 'Nonaktif' : 
-                                             'Kadaluarsa'}
-                                        </Badge>
-                                    </div>
-
-                                    <div>
-                                        <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Terakhir Diperiksa</h3>
-                                        <p className="mt-1 text-sm text-gray-900 dark:text-white">
-                                            {qr.last_scan_at
-                                                ? new Date(qr.last_scan_at).toLocaleDateString('id-ID', {
-                                                    day: 'numeric',
-                                                    month: 'long',
-                                                    year: 'numeric',
-                                                    hour: '2-digit',
-                                                    minute: '2-digit'
-                                                  })
-                                                : 'Belum pernah'}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Tanggal Instalasi</h3>
-                                        <div className="mt-1 flex items-center text-sm">
-                                            <Calendar className="w-4 h-4 mr-2 text-gray-400" />
-                                            {qr.installation_date
-                                                ? new Date(qr.installation_date).toLocaleDateString('id-ID')
-                                                : '-'}
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Tanggal Kadaluarsa</h3>
-                                        <div className="mt-1 flex items-center text-sm">
-                                            <Calendar className="w-4 h-4 mr-2 text-gray-400" />
-                                            {qr.expiry_date
-                                                ? new Date(qr.expiry_date).toLocaleDateString('id-ID')
-                                                : '-'}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Catatan</h3>
-                                    <div className="mt-1 flex items-start text-sm">
-                                        <FileText className="w-4 h-4 mr-2 text-gray-400 mt-1" />
-                                        <p className="whitespace-pre-wrap">{qr.notes || '-'}</p>
-                                    </div>
-                                </div>
+                        <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border/70 bg-muted/25 p-4 text-sm">
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">Lokasi Cabang</dt>
+                                <dd className="font-medium text-foreground">{qr.store?.name || '—'}</dd>
                             </div>
-                        </CardContent>
-                    </Card>
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">Unit Filter</dt>
+                                <dd className="font-medium text-foreground">
+                                    {qr.filter?.name || '—'} {qr.filter?.type ? `(${qr.filter.type})` : ''}
+                                </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">Tanggal Instalasi</dt>
+                                <dd className="font-medium text-foreground">
+                                    {qr.installation_date ? new Date(qr.installation_date).toLocaleDateString('id-ID') : '—'}
+                                </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">Kedaluwarsa Media</dt>
+                                <dd className="font-medium text-foreground">
+                                    {qr.expiry_date ? new Date(qr.expiry_date).toLocaleDateString('id-ID') : '—'}
+                                </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">Terakhir Dipindai</dt>
+                                <dd className="font-medium text-foreground">
+                                    {qr.last_scan_at ? new Date(qr.last_scan_at).toLocaleString('id-ID') : 'Belum pernah'}
+                                </dd>
+                            </div>
+                        </dl>
+                    </CardContent>
+                </Card>
 
+                {/* Right Column: Update Status & Contact Form */}
+                <form onSubmit={handleSubmit} className="lg:col-span-7">
                     <Card>
                         <CardHeader>
-                            <CardTitle>Perbarui Status</CardTitle>
+                            <CardTitle className="text-base">Perbarui Status & Kontak Unit</CardTitle>
+                            <CardDescription>Ubah status aktif QR Code atau perbarui kontak PIC di lokasi.</CardDescription>
                         </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleSubmit} className="space-y-6">
-                                <div className="space-y-2">
-                                    <Label htmlFor="status">Status</Label>
-                                    <Select
-                                        value={data.status}
-                                        onValueChange={(value) => setData('status', value)}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Pilih status" />
-                                        </SelectTrigger>
-                                        <SelectContent>
+
+                        <CardContent className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                            <div className="flex flex-col gap-2 sm:col-span-2">
+                                <Label htmlFor="status">Status QR Code</Label>
+                                <Select value={data.status} onValueChange={(value) => setData('status', value)}>
+                                    <SelectTrigger id="status">
+                                        <SelectValue placeholder="Pilih status" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectGroup>
                                             <SelectItem value="active">Aktif</SelectItem>
                                             <SelectItem value="inactive">Nonaktif</SelectItem>
-                                            <SelectItem value="expired">Kadaluarsa</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    {errors.status && (
-                                        <p className="text-sm text-red-500">{errors.status}</p>
-                                    )}
-                                </div>
+                                            <SelectItem value="expired">Kedaluwarsa</SelectItem>
+                                        </SelectGroup>
+                                    </SelectContent>
+                                </Select>
+                                <InputError message={errors.status} />
+                            </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="contact_person">Nama Kontak</Label>
-                                    <Input
-                                        type="text"
-                                        id="contact_person"
-                                        value={data.contact_person}
-                                        onChange={(e) => setData('contact_person', e.target.value)}
-                                        placeholder="Masukkan nama kontak"
-                                    />
-                                    {errors.contact_person && (
-                                        <p className="text-sm text-red-500">{errors.contact_person}</p>
-                                    )}
-                                </div>
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="contact_person">Nama PIC Lokasi</Label>
+                                <Input
+                                    id="contact_person"
+                                    value={data.contact_person}
+                                    onChange={(e) => setData('contact_person', e.target.value)}
+                                />
+                                <InputError message={errors.contact_person} />
+                            </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="contact_phone">Nomor Telepon</Label>
-                                    <Input
-                                        type="tel"
-                                        id="contact_phone"
-                                        value={data.contact_phone}
-                                        onChange={(e) => setData('contact_phone', e.target.value)}
-                                        placeholder="Masukkan nomor telepon"
-                                    />
-                                    {errors.contact_phone && (
-                                        <p className="text-sm text-red-500">{errors.contact_phone}</p>
-                                    )}
-                                </div>
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="contact_phone">Telepon PIC</Label>
+                                <Input
+                                    id="contact_phone"
+                                    value={data.contact_phone}
+                                    onChange={(e) => setData('contact_phone', e.target.value)}
+                                />
+                                <InputError message={errors.contact_phone} />
+                            </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="contact_email">Email</Label>
-                                    <Input
-                                        type="email"
-                                        id="contact_email"
-                                        value={data.contact_email}
-                                        onChange={(e) => setData('contact_email', e.target.value)}
-                                        placeholder="Masukkan email"
-                                    />
-                                    {errors.contact_email && (
-                                        <p className="text-sm text-red-500">{errors.contact_email}</p>
-                                    )}
-                                </div>
+                            <div className="flex flex-col gap-2 sm:col-span-2">
+                                <Label htmlFor="contact_email">Email PIC</Label>
+                                <Input
+                                    id="contact_email"
+                                    type="email"
+                                    value={data.contact_email}
+                                    onChange={(e) => setData('contact_email', e.target.value)}
+                                />
+                                <InputError message={errors.contact_email} />
+                            </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="notes">Catatan</Label>
-                                    <Textarea
-                                        id="notes"
-                                        value={data.notes}
-                                        onChange={(e) => setData('notes', e.target.value)}
-                                        placeholder="Masukkan catatan tambahan"
-                                        rows={4}
-                                    />
-                                    {errors.notes && (
-                                        <p className="text-sm text-red-500">{errors.notes}</p>
-                                    )}
-                                </div>
-
-                                <Button
-                                    type="submit"
-                                    className="w-full"
-                                    disabled={processing}
-                                >
-                                    {processing ? (
-                                        <>
-                                            <LoaderCircle className="w-4 h-4 mr-2 animate-spin" />
-                                            Memperbarui...
-                                        </>
-                                    ) : (
-                                        'Perbarui Status'
-                                    )}
-                                </Button>
-                            </form>
+                            <div className="flex flex-col gap-2 sm:col-span-2">
+                                <Label htmlFor="notes">Catatan Teknis</Label>
+                                <Textarea
+                                    id="notes"
+                                    rows={4}
+                                    value={data.notes}
+                                    onChange={(e) => setData('notes', e.target.value)}
+                                    placeholder="Tambahkan catatan kondisi instalasi atau posisi unit..."
+                                />
+                                <InputError message={errors.notes} />
+                            </div>
                         </CardContent>
+
+                        <CardFooter className="flex items-center justify-end gap-3 border-t border-border/60 pt-5">
+                            <Button type="button" variant="outline" asChild disabled={processing}>
+                                <Link href={route('FilterQR.index')}>Batal</Link>
+                            </Button>
+                            <Button type="submit" disabled={processing}>
+                                {processing ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                                <span>{processing ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+                            </Button>
+                        </CardFooter>
                     </Card>
-                </div>
+                </form>
             </div>
         </AppLayout>
     );
-} 
+}

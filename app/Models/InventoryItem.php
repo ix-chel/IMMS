@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class InventoryItem extends Model
 {
@@ -18,6 +18,8 @@ class InventoryItem extends Model
         'unit',
         'location',
         'description',
+        'low_stock_threshold',
+        'last_updated_by',
         'store_id',
     ];
 
@@ -110,7 +112,7 @@ class InventoryItem extends Model
      */
     public function isLowStock(): bool
     {
-        return $this->low_stock_threshold !== null 
+        return $this->low_stock_threshold !== null
             && $this->quantity <= $this->low_stock_threshold;
     }
 

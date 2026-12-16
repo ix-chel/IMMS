@@ -6,7 +6,6 @@ use App\Http\Requests\StoreFeedbackRequest;
 use App\Http\Requests\UpdateFeedbackRequest;
 use App\Models\Feedback;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\FeedbackService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
@@ -21,14 +20,13 @@ class FeedbackController extends Controller
     use AuthorizesRequests;
 
     private const FEEDBACK_TYPES = [
-        ['value' => 'bug_report', 'label' => 'Bug Report'],
         ['value' => 'suggestion', 'label' => 'Suggestion'],
         ['value' => 'complaint',  'label' => 'Complaint'],
-        ['value' => 'compliment', 'label' => 'Compliment'],
+        ['value' => 'praise',     'label' => 'Compliment'],
     ];
 
     private const FEEDBACK_STATUSES = [
-        ['value' => 'new',         'label' => 'New'],
+        ['value' => 'pending',     'label' => 'Pending'],
         ['value' => 'in_progress', 'label' => 'In Progress'],
         ['value' => 'resolved',    'label' => 'Resolved'],
         ['value' => 'closed',      'label' => 'Closed'],
@@ -40,24 +38,33 @@ class FeedbackController extends Controller
     {
         $this->authorize('viewAny', Feedback::class);
 
-        $feedbacks = $this->feedbackService->index($request->only(['search', 'type', 'status']));
-        $clients   = User::role('client')->orderBy('name')->get(['id', 'name']);
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'type' => 'nullable|string|in:'.implode(',', Feedback::TYPES),
+            'status' => 'nullable|string|in:'.implode(',', Feedback::STATUSES),
+        ]);
+        $feedbacks = $this->feedbackService->index($request->user(), $filters);
 
         return Inertia::render('feedback/index', [
-            'feedbackItems'    => $feedbacks,
-            'filters'          => (object) $request->only(['search', 'type', 'status']),
-            'feedbackTypes'    => self::FEEDBACK_TYPES,
+            'feedbackItems' => $feedbacks,
+            'filters' => (object) $filters,
+            'feedbackTypes' => self::FEEDBACK_TYPES,
             'feedbackStatuses' => self::FEEDBACK_STATUSES,
-            'clients'          => $clients,
+            'canCreate' => $request->user()->can('create', Feedback::class),
+            'canModerate' => $request->user()->hasAnyRole(['super-admin', 'admin']),
         ]);
     }
 
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
         $this->authorize('create', Feedback::class);
 
+        $user = $request->user();
+
         return Inertia::render('feedback/create', [
-            'stores'        => Store::orderBy('name')->get(['id', 'name']),
+            'stores' => Store::query()
+                ->when(! $user->hasRole('super-admin'), fn ($stores) => $stores->where('company_id', $user->company_id))
+                ->orderBy('name')->get(['id', 'name']),
             'feedbackTypes' => self::FEEDBACK_TYPES,
         ]);
     }
@@ -75,16 +82,16 @@ class FeedbackController extends Controller
         $this->authorize('view', $feedback);
 
         return Inertia::render('feedback/show', [
-            'feedback' => $feedback->load(['user:id,name,email', 'store:id,name', 'maintenanceSchedule:id,scheduled_at']),
+            'feedback' => $this->feedbackDetails($feedback),
         ]);
     }
 
     public function edit(Feedback $feedback): InertiaResponse
     {
-        $this->authorize('update', $feedback);
+        $this->authorize('moderate', $feedback);
 
-        return Inertia::render('Feedback/Edit', [
-            'feedback'         => $feedback->load(['user:id,name', 'store:id,name']),
+        return Inertia::render('feedback/edit', [
+            'feedback' => $this->feedbackDetails($feedback),
             'feedbackStatuses' => self::FEEDBACK_STATUSES,
         ]);
     }
@@ -104,5 +111,13 @@ class FeedbackController extends Controller
 
         return Redirect::route('feedback.index')
             ->with('success', 'Feedback deleted successfully.');
+    }
+
+    private function feedbackDetails(Feedback $feedback): array
+    {
+        $feedback->load(['user:id,name', 'store:id,name']);
+
+        return $feedback->only(['id', 'title', 'type', 'status', 'admin_response', 'created_at', 'user', 'store'])
+            + ['comment' => $feedback->message];
     }
 }

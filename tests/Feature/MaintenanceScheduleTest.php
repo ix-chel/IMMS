@@ -2,26 +2,28 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
-use Illuminate\Foundation\Testing\WithFaker;
-use Tests\TestCase;
-use App\Models\MaintenanceSchedule;
-use App\Models\User;
 use App\Models\Company;
+use App\Models\MaintenanceSchedule;
 use App\Models\Store;
-use Spatie\Permission\Models\Role;
+use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class MaintenanceScheduleTest extends TestCase
 {
     use RefreshDatabase;
 
     private User $superAdmin;
+
     private User $admin;
+
     private User $technician;
+
     private User $client;
+
     private Company $company;
+
     private Store $store;
 
     protected function setUp(): void
@@ -30,18 +32,18 @@ class MaintenanceScheduleTest extends TestCase
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->company = Company::factory()->create();
         $this->store = Store::factory()->create(['company_id' => $this->company->id]);
-        
+
         $this->superAdmin = User::factory()->create();
         $this->superAdmin->assignRole('super-admin');
-        
+
         $this->admin = User::factory()->create();
         $this->admin->assignRole('admin');
-        
+
         $this->technician = User::factory()->create();
         $this->technician->assignRole('technician');
-        
+
         $this->client = User::factory()->create([
-            'company_id' => $this->company->id
+            'company_id' => $this->company->id,
         ]);
         $this->client->assignRole('client');
     }
@@ -60,10 +62,13 @@ class MaintenanceScheduleTest extends TestCase
         $response->assertInertia(fn ($page) => $page->component('schedules/index'));
     }
 
-    public function test_technician_cannot_view_maintenance_schedules_index()
+    public function test_technician_can_only_list_assigned_maintenance_schedules()
     {
+        $assigned = MaintenanceSchedule::factory()->create(['user_id' => $this->technician->id]);
+        MaintenanceSchedule::factory()->create(['user_id' => $this->admin->id]);
         $response = $this->actingAs($this->technician)->get(route('schedules.index'));
-        $response->assertStatus(403);
+        $response->assertOk()->assertInertia(fn ($page) => $page->component('schedules/index')
+            ->has('schedules.data', 1)->where('schedules.data.0.id', $assigned->id));
     }
 
     public function test_client_cannot_view_maintenance_schedules_index()
@@ -168,7 +173,7 @@ class MaintenanceScheduleTest extends TestCase
             'user_id' => $this->technician->id,
         ]);
         $response = $this->actingAs($this->technician)->get(route('schedules.show', $schedule));
-        $response->assertForbidden();
+        $response->assertRedirect(route('schedules.edit', $schedule));
     }
 
     public function test_technician_cannot_view_unassigned_maintenance_schedule_detail()
@@ -221,14 +226,15 @@ class MaintenanceScheduleTest extends TestCase
         $response->assertInertia(fn ($page) => $page->component('schedules/edit'));
     }
 
-    public function test_technician_cannot_edit_maintenance_schedule()
+    public function test_technician_can_edit_assigned_maintenance_schedule()
     {
         $schedule = MaintenanceSchedule::factory()->create([
             'store_id' => $this->store->id,
             'user_id' => $this->technician->id,
         ]);
         $response = $this->actingAs($this->technician)->get(route('schedules.edit', $schedule));
-        $response->assertForbidden();
+        $response->assertOk()->assertInertia(fn ($page) => $page->component('schedules/edit')
+            ->where('schedule.id', $schedule->id));
     }
 
     public function test_admin_can_update_maintenance_schedule()
@@ -270,11 +276,11 @@ class MaintenanceScheduleTest extends TestCase
         $response->assertSessionHasErrors(['store_id', 'scheduled_at']);
     }
 
-    public function test_technician_cannot_update_maintenance_schedule()
+    public function test_technician_cannot_update_unassigned_maintenance_schedule()
     {
         $schedule = MaintenanceSchedule::factory()->create([
             'store_id' => $this->store->id,
-            'user_id' => $this->technician->id,
+            'user_id' => $this->admin->id,
         ]);
         $updateData = [
             'store_id' => $this->store->id,

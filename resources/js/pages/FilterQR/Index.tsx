@@ -1,44 +1,51 @@
-import { Head } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { PaginationBar } from '@/components/pagination-bar';
 import { Badge } from '@/components/ui/badge';
-import { Link } from '@inertiajs/react';
-import { useState } from 'react';
-import { type BreadcrumbItem } from '@/types';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
-import { Download, Eye, QrCode, User, Phone, Mail } from 'lucide-react';
-import LoadingOverlay from '@/components/loading-overlay';
+import { type BreadcrumbItem, type PaginationLink } from '@/types';
+import { Head, Link, router } from '@inertiajs/react';
+import { Download, Eye, Plus, QrCode, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-interface FilterQR {
+interface FilterQRItem {
     id: number;
     qr_code: string;
-    status: 'active' | 'inactive' | 'expired';
+    status: 'active' | 'inactive' | 'expired' | string;
     last_scan_at: string | null;
     installation_date: string | null;
     expiry_date: string | null;
-    store: {
+    store?: {
         id: number;
         name: string;
         address: string;
         contact_person: string;
     };
-    filter: {
+    filter?: {
         id: number;
         name: string;
         type: string;
     };
-    contact_person: string;
-    contact_phone: string;
-    contact_email: string;
+    contact_person?: string;
+    contact_phone?: string;
+    contact_email?: string;
 }
 
 interface Props {
     qrs: {
-        data: FilterQR[];
-        links: any[];
+        data: FilterQRItem[];
+        links?: PaginationLink[];
+        from?: number;
+        to?: number;
+        total?: number;
+        prev_page_url?: string | null;
+        next_page_url?: string | null;
     };
     filters: {
         search?: string;
@@ -47,211 +54,243 @@ interface Props {
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'QR Code',
-        href: '/FilterQR',
-    },
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'QR Code Filter', href: '/FilterQR' },
 ];
 
-export default function Index({ qrs, filters }: Props) {
-    const [search, setSearch] = useState(filters.search || '');
-    const [status, setStatus] = useState(filters.status || '');
-    const [isLoading, setIsLoading] = useState(false);
-    
+function formatDate(dateStr: string | null) {
+    if (!dateStr) return '—';
+    const d = new Date(dateStr);
+    return Number.isNaN(d.getTime()) ? dateStr : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export default function FilterQRIndex({ qrs, filters }: Props) {
+    const [search, setSearch] = useState(filters?.search || '');
+    const [status, setStatus] = useState(filters?.status || '');
+    const [deleteTarget, setDeleteTarget] = useState<FilterQRItem | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const isFirstRender = useRef(true);
+
+    useEffect(() => {
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            router.get(
+                route('FilterQR.index'),
+                {
+                    search: search.trim() || undefined,
+                    status: status || undefined,
+                },
+                { preserveState: true, replace: true, preserveScroll: true },
+            );
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search, status]);
+
+    const hasFilters = Boolean(search || status);
+
+    const resetFilters = () => {
+        setSearch('');
+        setStatus('');
+    };
+
+    const getStatusBadge = (st: string) => {
+        switch (st) {
+            case 'active':
+                return <Badge variant="success">Aktif</Badge>;
+            case 'expired':
+                return <Badge variant="destructive">Kedaluwarsa</Badge>;
+            default:
+                return <Badge variant="secondary">Nonaktif</Badge>;
+        }
+    };
+
+    const handleConfirmDelete = () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        router.delete(route('FilterQR.destroy', deleteTarget.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setIsDeleting(false);
+                setDeleteTarget(null);
+            },
+        });
+    };
+
     return (
-        <AppLayout>
+        <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Manajemen QR Code Filter" />
-            <LoadingOverlay isLoading={isLoading} message="Memuat data..." />
 
-            <div className="container mx-auto py-6">
-                <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Manajemen QR Code Filter</h1>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            Kelola QR Code untuk setiap filter di setiap lokasi
-                        </p>
+            <PageHeader
+                title="Manajemen QR Code Unit Filter"
+                description="Kelola identitas QR per unit filter air, masa berlaku media, serta riwayat pemindaian teknisi."
+                actions={
+                    <Button asChild>
+                        <Link href={route('FilterQR.create')}>
+                            <Plus className="size-4" />
+                            <span>Buat QR Filter</span>
+                        </Link>
+                    </Button>
+                }
+            />
+
+            {/* Filter Bar */}
+            <Card className="py-4">
+                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            placeholder="Cari kode QR, nama cabang, atau tipe filter..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className="pl-9"
+                        />
                     </div>
-                    <Link href={route('FilterQR.create')}>
-                        <Button className="bg-blue-600 hover:bg-blue-700 text-white">
-                            <QrCode className="w-4 h-4 mr-2" />
-                            Buat QR Code Baru
-                        </Button>
-                    </Link>
-                </div>
 
-                <Card className="animate-fade-in">
-                    <CardHeader>
-                        <CardTitle>Daftar QR Code Filter</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="flex gap-4 mb-6">
-                            <Input
-                                type="search"
-                                placeholder="Cari QR code, toko, atau alamat..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="max-w-sm"
-                            />
-                            <div className="max-w-xs">
-                                <Select
-                                    value={status}
-                                    onValueChange={setStatus}
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Filter berdasarkan status" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">Semua Status</SelectItem>
-                                        <SelectItem value="active">Aktif</SelectItem>
-                                        <SelectItem value="inactive">Nonaktif</SelectItem>
-                                        <SelectItem value="expired">Kadaluarsa</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
+                    <div className="flex items-center gap-2 sm:w-56">
+                        <Select value={status || 'all'} onValueChange={(val) => setStatus(val === 'all' ? '' : val)}>
+                            <SelectTrigger aria-label="Filter status QR">
+                                <SelectValue placeholder="Semua Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="all">Semua Status</SelectItem>
+                                    <SelectItem value="active">Aktif</SelectItem>
+                                    <SelectItem value="inactive">Nonaktif</SelectItem>
+                                    <SelectItem value="expired">Kedaluwarsa</SelectItem>
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
 
-                        <div className="rounded-md border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>QR Code</TableHead>
-                                        <TableHead>Toko</TableHead>
-                                        <TableHead>Alamat</TableHead>
-                                        <TableHead>Filter</TableHead>
-                                        <TableHead>Kontak</TableHead>
-                                        <TableHead>Status</TableHead>
-                                        <TableHead>Terakhir Diperiksa</TableHead>
-                                        <TableHead>Tanggal Instalasi</TableHead>
-                                        <TableHead>Tanggal Kadaluarsa</TableHead>
-                                        <TableHead>Aksi</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {qrs.data.map((qr) => (
-                                        <TableRow key={qr.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                                            <TableCell>
-                                                <div className="flex items-center justify-center">
-                                                    <QrCode className="w-8 h-8 text-gray-400" />
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div>
-                                                    <div className="font-medium">{qr.store.name}</div>
-                                                    <div className="text-sm text-gray-500 dark:text-gray-400">
-                                                        PIC: {qr.store.contact_person}
-                                                    </div>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="max-w-xs truncate">{qr.store.address}</TableCell>
-                                            <TableCell>
-                                                <div>
-                                                    <div className="font-medium">{qr.filter.name}</div>
-                                                    <div className="text-sm text-gray-500 dark:text-gray-400">
-                                                        {qr.filter.type}
-                                                    </div>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="space-y-1">
-                                                    <div className="flex items-center text-sm">
-                                                        <User className="w-4 h-4 mr-2 text-gray-400" />
-                                                        {qr.contact_person || '-'}
-                                                    </div>
-                                                    <div className="flex items-center text-sm">
-                                                        <Phone className="w-4 h-4 mr-2 text-gray-400" />
-                                                        {qr.contact_phone || '-'}
-                                                    </div>
-                                                    <div className="flex items-center text-sm">
-                                                        <Mail className="w-4 h-4 mr-2 text-gray-400" />
-                                                        {qr.contact_email || '-'}
-                                                    </div>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <Badge
-                                                    variant={
-                                                        qr.status === 'active'
-                                                            ? 'default'
-                                                            : qr.status === 'inactive'
-                                                            ? 'secondary'
-                                                            : 'destructive'
-                                                    }
-                                                >
-                                                    {qr.status === 'active' ? 'Aktif' : 
-                                                     qr.status === 'inactive' ? 'Nonaktif' : 
-                                                     'Kadaluarsa'}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell>
-                                                {qr.last_scan_at
-                                                    ? new Date(qr.last_scan_at).toLocaleDateString('id-ID', {
-                                                        day: 'numeric',
-                                                        month: 'long',
-                                                        year: 'numeric',
-                                                        hour: '2-digit',
-                                                        minute: '2-digit'
-                                                      })
-                                                    : 'Belum pernah'}
-                                            </TableCell>
-                                            <TableCell>
-                                                {qr.installation_date
-                                                    ? new Date(qr.installation_date).toLocaleDateString('id-ID')
-                                                    : '-'}
-                                            </TableCell>
-                                            <TableCell>
-                                                {qr.expiry_date
-                                                    ? new Date(qr.expiry_date).toLocaleDateString('id-ID')
-                                                    : '-'}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex items-center gap-2">
-                                                    <Link
-                                                        href={route('FilterQR.show', qr.id)}
-                                                        className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="icon" onClick={resetFilters} aria-label="Reset filter">
+                                <RotateCcw className="size-4" />
+                            </Button>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {qrs.data.length === 0 ? (
+                <EmptyState
+                    icon={QrCode}
+                    title="Belum ada QR Code unit filter"
+                    description={
+                        hasFilters
+                            ? 'Tidak ditemukan QR Code yang cocok dengan pencarian atau filter status.'
+                            : 'Buat QR Code unit pertama untuk menghubungkan mesin filter dengan lokasi toko.'
+                    }
+                    action={
+                        hasFilters ? (
+                            <Button variant="outline" onClick={resetFilters}>
+                                Reset Filter
+                            </Button>
+                        ) : (
+                            <Button asChild>
+                                <Link href={route('FilterQR.create')}>
+                                    <Plus className="size-4" />
+                                    <span>Buat QR Filter</span>
+                                </Link>
+                            </Button>
+                        )
+                    }
+                />
+            ) : (
+                <Card>
+                    <CardContent className="flex flex-col gap-4">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Kode QR & Unit Filter</TableHead>
+                                    <TableHead>Lokasi Cabang</TableHead>
+                                    <TableHead>Kontak PIC</TableHead>
+                                    <TableHead>Instalasi & Masa Berlaku</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead className="text-right">Aksi</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {qrs.data.map((qr) => (
+                                    <TableRow key={qr.id}>
+                                        <TableCell>
+                                            <p className="font-mono text-xs font-semibold text-primary">{qr.qr_code}</p>
+                                            <p className="mt-0.5 text-sm font-medium text-foreground">{qr.filter?.name || 'Unit Filter'}</p>
+                                            {qr.filter?.type && <p className="text-xs text-muted-foreground">{qr.filter.type}</p>}
+                                        </TableCell>
+                                        <TableCell className="max-w-[220px] whitespace-normal">
+                                            <p className="font-medium text-foreground">{qr.store?.name || '—'}</p>
+                                            <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{qr.store?.address || '—'}</p>
+                                        </TableCell>
+                                        <TableCell>
+                                            <p className="text-sm font-medium text-foreground">
+                                                {qr.contact_person || qr.store?.contact_person || '—'}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">{qr.contact_phone || qr.contact_email || '—'}</p>
+                                        </TableCell>
+                                        <TableCell>
+                                            <p className="text-xs text-foreground">Pasang: {formatDate(qr.installation_date)}</p>
+                                            <p className="text-xs text-muted-foreground">Exp: {formatDate(qr.expiry_date)}</p>
+                                            {qr.last_scan_at && (
+                                                <p className="mt-0.5 text-[11px] text-primary">Scan: {formatDate(qr.last_scan_at)}</p>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>{getStatusBadge(qr.status)}</TableCell>
+                                        <TableCell className="text-right">
+                                            <div className="inline-flex items-center justify-end gap-1">
+                                                <Button variant="ghost" size="icon" className="size-8" asChild>
+                                                    <Link href={route('FilterQR.show', qr.id)} aria-label={`Lihat detail ${qr.qr_code}`}>
+                                                        <Eye className="size-4" />
+                                                    </Link>
+                                                </Button>
+                                                <Button variant="ghost" size="icon" className="size-8" asChild>
+                                                    <a
+                                                        href={route('FilterQR.download', { filterQR: qr.id })}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        aria-label={`Unduh ${qr.qr_code}`}
                                                     >
-                                                        <Eye className="w-4 h-4" />
-                                                    </Link>
-                                                    <Link href={route('FilterQR.download', { filterQR: qr.id })} target="_blank" rel="noopener noreferrer">
-                                                        <Download className="w-4 h-4" />
-                                                    </Link>
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </div>
-
-                        {qrs.links && qrs.data.length > 0 && (
-                            <div className="flex justify-center items-center gap-2 mt-6">
-                                {qrs.links.map((link, index) => (
-                                    <Link
-                                        key={index}
-                                        href={link.url || '#'}
-                                        className={`px-4 py-2 border rounded-lg transition duration-150
-                                            ${link.active ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 hover:bg-gray-100 text-gray-700 dark:border-gray-600 dark:hover:bg-gray-800 dark:text-gray-300'}
-                                            ${!link.url ? 'text-gray-400 cursor-not-allowed' : ''}
-                                        `}
-                                        dangerouslySetInnerHTML={{ __html: link.label }}
-                                        preserveScroll
-                                        preserveState
-                                    />
+                                                        <Download className="size-4" />
+                                                    </a>
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                    onClick={() => setDeleteTarget(qr)}
+                                                    aria-label={`Hapus ${qr.qr_code}`}
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
                                 ))}
-                            </div>
-                        )}
+                            </TableBody>
+                        </Table>
 
-                        {qrs.data.length === 0 && (
-                            <div className="text-center py-12">
-                                <QrCode className="w-12 h-12 mx-auto text-gray-400" />
-                                <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">Tidak ada QR Code</h3>
-                                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                                    Mulai dengan membuat QR Code baru untuk filter Anda
-                                </p>
-                            </div>
-                        )}
+                        <PaginationBar
+                            links={qrs.links}
+                            from={qrs.from}
+                            to={qrs.to}
+                            total={qrs.total}
+                            prevUrl={qrs.prev_page_url}
+                            nextUrl={qrs.next_page_url}
+                        />
                     </CardContent>
                 </Card>
-            </div>
+            )}
+
+            <ConfirmDeleteDialog
+                open={Boolean(deleteTarget)}
+                onOpenChange={(open) => !open && setDeleteTarget(null)}
+                title="Hapus QR Code Filter?"
+                description={`Apakah Anda yakin ingin menghapus kode QR "${deleteTarget?.qr_code}"?`}
+                isProcessing={isDeleting}
+                onConfirm={handleConfirmDelete}
+            />
         </AppLayout>
     );
-} 
+}

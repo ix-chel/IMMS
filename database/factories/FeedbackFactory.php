@@ -3,8 +3,8 @@
 namespace Database\Factories;
 
 use App\Models\Feedback;
-use App\Models\User;
 use App\Models\Store;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class FeedbackFactory extends Factory
@@ -13,11 +13,8 @@ class FeedbackFactory extends Factory
 
     public function definition(): array
     {
-        // Gunakan user yang sudah ada atau buat baru jika tidak ada
-        $user = User::first() ?? User::factory()->create();
-        
         return [
-            'user_id' => $user->id,
+            'user_id' => User::factory(),
             'store_id' => Store::factory(),
             'title' => $this->faker->sentence(),
             'message' => $this->faker->paragraph(),
@@ -27,4 +24,4 @@ class FeedbackFactory extends Factory
             'responded_at' => $this->faker->optional()->dateTime(),
         ];
     }
-} 
+}

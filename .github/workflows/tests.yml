@@ -1,50 +1,200 @@
-name: tests
+name: CI
 
 on:
   push:
-    branches:
-      - develop
-      - main
+    branches: [IMMS-App, main, develop]
   pull_request:
-    branches:
-      - develop
-      - main
+    branches: [IMMS-App, main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  ci:
-    runs-on: ubuntu-latest
-
+  quality:
+    name: Quality and tests
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@v4
         with:
-          php-version: 8.4
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, fileinfo, mbstring, pdo_sqlite
           tools: composer:v2
-          coverage: xdebug
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+          coverage: none
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: npm
+      - run: composer validate --no-check-publish
+      - run: composer install --no-interaction --prefer-dist --no-scripts
+      - run: npm ci --ignore-scripts
+      - name: Check PHP style on changed files
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          base=${PR_BASE:-${PUSH_BASE:-}}
+          if [[ -z "$base" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=$(git rev-parse HEAD^)
+          fi
+          vendor/bin/pint --test --diff="$base"
+      - run: npm run lint:check
+      - run: npm run types
+      - run: npm run build
+      - name: Prepare Laravel
+        run: |
+          mkdir -p bootstrap/cache storage/framework/{cache,sessions,views} storage/logs
+          cp .env.example .env
+          php artisan key:generate
+      - run: vendor/bin/phpunit
+      - name: Upload verified frontend build
+        if: github.event_name == 'push' && github.ref_name == 'IMMS-App'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ github.sha }}
+          path: public/build
+          if-no-files-found: error
 
-      - name: Install Node Dependencies
-        run: npm ci
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: composer audit --locked
+      - if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
 
-      - name: Build Assets
-        run: npm run build
+  postgres:
+    name: PostgreSQL migration and restore
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: imms_ci
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: imms_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U imms_ci -d imms_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: imms_ci
+      DB_USERNAME: imms_ci
+      DB_PASSWORD: local-ci-only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: fileinfo, mbstring, pdo_pgsql
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-scripts
+      - name: Test index migration forward, backward and forward again
+        env:
+          DB_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          mkdir -p bootstrap/cache storage/framework/{cache,sessions,views} storage/logs
+          php artisan migrate --force
+          indexes=database/migrations/2025_08_02_000000_add_performance_indexes.php
+          php artisan migrate:rollback --step=1 --path="$indexes" --force
+          php artisan migrate --path="$indexes" --force
+          php artisan db:seed --class=RolesAndPermissionsSeeder --force
+      - name: Restore the backup into an empty database and verify data and constraints
+        env:
+          DB_PORT: ${{ job.services.postgres.ports['5432'] }}
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U imms_ci -Fc imms_ci > "$RUNNER_TEMP/imms.dump"
+          docker exec "$POSTGRES_CONTAINER" createdb -U imms_ci imms_restore
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U imms_ci --exit-on-error -d imms_restore < "$RUNNER_TEMP/imms.dump"
+          docker exec "$POSTGRES_CONTAINER" psql -X -U imms_ci -d imms_restore -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM roles) <> 4 OR to_regclass('filter_qrs_status_index') IS NULL
+              OR to_regclass('filter_qrs_qr_code_unique') IS NULL OR to_regclass('inventory_items_sku_unique') IS NULL THEN
+              RAISE EXCEPTION 'Restored roles or indexes are missing';
+            END IF;
+          END $$;
+          SQL
+          DB_DATABASE=imms_restore php artisan migrate:status
 
-      - name: Install Dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Copy Environment File
-        run: cp .env.example .env
-
-      - name: Generate Application Key
-        run: php artisan key:generate
-
-      - name: Tests
-        run: ./vendor/bin/phpunit
+  release:
+    name: Package verified release
+    if: github.event_name == 'push' && github.ref_name == 'IMMS-App'
+    needs: [quality, audit, postgres]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, fileinfo, mbstring, pdo_pgsql, redis
+          tools: composer:v2
+          coverage: none
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-${{ github.sha }}
+          path: public/build
+      - run: composer install --no-dev --no-interaction --prefer-dist --no-scripts --optimize-autoloader
+      - name: Package this commit and its verified build
+        run: |
+          release="$RUNNER_TEMP/imms-release"
+          mkdir -p "$release"
+          git archive HEAD app artisan bootstrap composer.json composer.lock config database public resources routes storage | tar -x -C "$release"
+          cp -R vendor "$release/vendor"
+          cp -R public/build "$release/public/build"
+          printf '%s\n' "$GITHUB_SHA" > "$release/REVISION"
+          tar -czf "imms-$GITHUB_SHA.tar.gz" -C "$release" .
+          sha256sum "imms-$GITHUB_SHA.tar.gz" > "imms-$GITHUB_SHA.tar.gz.sha256"
+      - name: Smoke-test the packaged application
+        env:
+          APP_ENV: testing
+          APP_DEBUG: 'false'
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+        run: |
+          smoke="$RUNNER_TEMP/imms-smoke"
+          mkdir -p "$smoke"
+          sha256sum --check "imms-$GITHUB_SHA.tar.gz.sha256"
+          tar -xzf "imms-$GITHUB_SHA.tar.gz" -C "$smoke"
+          cd "$smoke"
+          mkdir -p bootstrap/cache storage/framework/{cache,sessions,views} storage/logs
+          export APP_KEY="$(php artisan key:generate --show)"
+          php -S 127.0.0.1:8080 -t public public/index.php > "$RUNNER_TEMP/imms-smoke.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 -o /dev/null http://127.0.0.1:8080/up
+          curl --fail --silent --show-error --max-time 10 -o /dev/null http://127.0.0.1:8080/login
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imms-${{ github.sha }}
+          path: imms-${{ github.sha }}.tar.gz*
+          if-no-files-found: error

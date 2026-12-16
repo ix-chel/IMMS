@@ -111,7 +111,7 @@ Browser / Mobile
 │  └────────────────┬──────────────────┘  │
 │                   │                    │
 │  ┌────────────────▼──────────────────┐  │
-│  │  Database (MySQL / SQLite)        │  │
+│  │  Database (PostgreSQL / SQLite)        │  │
 │  └───────────────────────────────────┘  │
 └─────────────────────────────────────────┘
       │
@@ -137,12 +137,9 @@ The application uses **Inertia.js** for the web frontend, which removes the need
 
 Permissions are managed through **Spatie Laravel-Permission** and seeded via `database/seeders/`.
 
-Default credentials (after seeding):
-```
-Super Admin: superadmin@tbb.com / password
-Admin:       admin@tbb.com      / password
-```
-> ⚠️ Change all default passwords immediately in production.
+Assign an admin to a company before they manage its users or moderate its feedback. Clients and technicians can see their own feedback for stores in their company. A super-admin can review feedback across companies.
+
+Create a new super-admin from a trusted application terminal with `php artisan imms:create-super-admin <email>`. Enter a unique password at the hidden prompt and store it in your password manager.
 
 ---
 
@@ -170,11 +167,11 @@ Admin:       admin@tbb.com      / password
 
 Before setting up, make sure the following are installed:
 
-- **PHP** 8.2+  (`php -v`)
+- **PHP** 8.4  (`php -v`)
 - **Composer** 2+ (`composer --version`)
-- **Node.js** 18+ (`node -v`)
+- **Node.js** 22 (`node -v`)
 - **npm** 9+ (`npm -v`)
-- **MySQL** 8.0+ **or** SQLite (for local dev)
+- **PostgreSQL** 16 or SQLite for local development
 - **Git** (`git --version`)
 
 ---
@@ -217,7 +214,7 @@ touch database/database.sqlite
 ```
 Ensure `DB_CONNECTION=sqlite` in `.env`.
 
-**MySQL:**
+**PostgreSQL:**
 ```sql
 CREATE DATABASE tbb_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
@@ -228,7 +225,10 @@ Update `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_
 ```bash
 php artisan migrate
 php artisan db:seed
+php artisan imms:create-super-admin <email>
 ```
+
+For optional local demo data, run `php artisan db:seed --class=DemoDataSeeder`.
 
 ### 7. Create storage symlink
 
@@ -252,7 +252,7 @@ APP_URL=http://localhost
 # Database
 DB_CONNECTION=sqlite   # sqlite | mysql
 # DB_HOST=127.0.0.1
-# DB_PORT=3306
+# DB_PORT=5432
 # DB_DATABASE=tbb_app
 # DB_USERNAME=root
 # DB_PASSWORD=
@@ -322,7 +322,8 @@ composer run dev:ssr
 | `composer run dev:ssr` | Start all services in SSR mode |
 | `composer run test` | Clear config cache + run PHPUnit tests |
 | `php artisan migrate` | Run database migrations |
-| `php artisan db:seed` | Run database seeders |
+| `php artisan db:seed` | Initialize roles and permissions |
+| `php artisan imms:create-super-admin <email>` | Provision a new super-admin with a hidden password prompt |
 | `php artisan tinker` | Interactive REPL |
 | `php artisan pint` | Fix PHP code style |
 
@@ -362,92 +363,29 @@ Test suites are configured in `phpunit.xml`. GitHub Actions (`.github/workflows/
 
 ---
 
+## Store QR API
+
+Send a Sanctum bearer token and `Accept: application/json`. The QR identifier in resource URLs is the numeric ID. Scan requests accept the printed URL or the raw code.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/stores/{store}/qrcode/generate` | Create an active code for a verified store |
+| GET | `/api/stores/{store}/qrcodes` | List codes for a store |
+| GET | `/api/stores/qrcode/{qr}` | Read code metadata |
+| GET | `/api/stores/qrcode/{qr}/download` | Download the PNG |
+| PATCH | `/api/stores/qrcode/{qr}/toggle-status` | Set `status` to `active` or `inactive`. An empty body toggles the status |
+| POST | `/api/qrcode/scan` | Record a scan with `qr_code` and optional `notes` |
+| GET | `/api/qrcode/{qr}/history` | Read scan history with optional `per_page` from 1 to 100 |
+
+Company admins manage their own stores' codes and history. Same-company admins, technicians, and clients can scan. Super-admins can work across companies. An unknown or inactive code returns HTTP 404 on scan.
+
 ## CI/CD
 
-Two GitHub Actions workflows are defined in `.github/workflows/`:
-
-| Workflow | File | Trigger | Purpose |
-|---|---|---|---|
-| **Tests** | `tests.yml` | Push / PR | Runs PHPUnit test suite |
-| **Lint** | `lint.yml` | Push / PR | Runs ESLint + PHP Pint checks |
-
----
+The CI workflow runs on PRs and pushes to `IMMS-App`, `main`, and `develop`. It checks changed PHP files with Pint, checks frontend lint and types, builds assets, runs PHPUnit and dependency audits, and rehearses migration rollback and restore on PostgreSQL 16.
 
 ## Deployment
 
-### Production checklist
-
-1. **Server requirements:** PHP 8.2+, MySQL 8.0+, Nginx/Apache, Node 18+, Composer 2+
-2. **Clone & install on server:**
-   ```bash
-   git clone <REPOSITORY_URL> /var/www/tbb-app
-   cd /var/www/tbb-app
-   composer install --optimize-autoloader --no-dev
-   npm install && npm run build
-   ```
-3. **Configure `.env`** for production:
-   ```dotenv
-   APP_ENV=production
-   APP_DEBUG=false
-   APP_URL=https://your-domain.com
-   DB_CONNECTION=mysql
-   # ... full DB credentials
-   ```
-4. **Optimize Laravel:**
-   ```bash
-   php artisan key:generate
-   php artisan config:cache
-   php artisan route:cache
-   php artisan view:cache
-   php artisan migrate --force
-   php artisan db:seed --force
-   php artisan storage:link
-   ```
-5. **Set permissions:**
-   ```bash
-   sudo chown -R www-data:www-data /var/www/tbb-app
-   sudo chmod -R 755 /var/www/tbb-app
-   sudo chmod -R 775 /var/www/tbb-app/storage /var/www/tbb-app/bootstrap/cache
-   ```
-6. **Nginx configuration:**
-   ```nginx
-   server {
-       listen 80;
-       server_name your-domain.com;
-       root /var/www/tbb-app/public;
-
-       add_header X-Frame-Options "SAMEORIGIN";
-       add_header X-Content-Type-Options "nosniff";
-
-       index index.php;
-       charset utf-8;
-
-       location / {
-           try_files $uri $uri/ /index.php?$query_string;
-       }
-
-       location ~ \.php$ {
-           fastcgi_pass unix:/var/run/php/php8.2-fpm.sock;
-           fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-           include fastcgi_params;
-       }
-
-       location ~ /\.(?!well-known).* {
-           deny all;
-       }
-   }
-   ```
-7. **SSL:** Use Certbot — `sudo certbot --nginx -d your-domain.com`
-8. **Scheduler (cron):**
-   ```bash
-   * * * * * cd /var/www/tbb-app && php artisan schedule:run >> /dev/null 2>&1
-   ```
-9. **Queue worker (Supervisor recommended):**
-   ```bash
-   php artisan queue:work --tries=3
-   ```
-
-For detailed step-by-step instructions see [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md).
+Production uses PHP 8.4, PostgreSQL 16, Redis 7, and the verified CI artifact from `IMMS-App`. See the [production deployment guide](DEPLOYMENT.md) for rollout, smoke checks, and rollback.
 
 ---
 

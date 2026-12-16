@@ -2,55 +2,40 @@
 
 namespace App\Policies;
 
+use App\Models\Store;
 use App\Models\StoreQR;
 use App\Models\User;
-use App\Models\Store;
-use Illuminate\Auth\Access\HandlesAuthorization;
 
 class StoreQRPolicy
 {
-    use HandlesAuthorization;
-
-    public function viewAny(User $user)
+    public function viewAny(User $user): bool
     {
-        return $user->hasRole(['super_admin', 'admin']);
+        return $user->hasRole('super-admin') || ($user->hasRole('admin') && $user->company_id !== null);
     }
 
-    public function view(User $user, StoreQR $qr)
+    public function viewStoreCodes(User $user, Store $store): bool
     {
-        if ($user->hasRole('super_admin')) {
-            return true;
-        }
-
-        return $user->hasRole('admin') && $user->company_id === $qr->store->company_id;
+        return $user->hasRole('super-admin') || ($this->viewAny($user) && $this->sameCompany($user, $store));
     }
 
-    public function generate(User $user, Store $store)
+    public function view(User $user, StoreQR $qr): bool
     {
-        if ($user->hasRole('super_admin')) {
-            return true;
-        }
-
-        return $user->hasRole('admin') && 
-            $user->company_id === $store->company_id && 
-            $store->status === 'verified';
+        return $this->viewStoreCodes($user, $qr->store);
     }
 
-    public function download(User $user, StoreQR $qr)
+    public function generate(User $user, Store $store): bool
     {
-        if ($user->hasRole('super_admin')) {
-            return true;
-        }
-
-        return $user->hasRole('admin') && $user->company_id === $qr->store->company_id;
+        return $this->viewStoreCodes($user, $store) && $store->status === 'verified';
     }
 
-    public function update(User $user, StoreQR $qr)
+    public function scan(User $user, StoreQR $qr): bool
     {
-        if ($user->hasRole('super_admin')) {
-            return true;
-        }
-
-        return $user->hasRole('admin') && $user->company_id === $qr->store->company_id;
+        return $user->hasRole('super-admin')
+            || ($user->hasAnyRole(['admin', 'technician', 'client']) && $this->sameCompany($user, $qr->store));
     }
-} 
+
+    private function sameCompany(User $user, Store $store): bool
+    {
+        return $user->company_id !== null && $user->company_id === $store->company_id;
+    }
+}

@@ -1,21 +1,19 @@
-import { Head, useForm } from '@inertiajs/react';
+import InputError from '@/components/input-error';
+import { PageHeader } from '@/components/page-header';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
-import { QrCode, LoaderCircle } from 'lucide-react';
-import LoadingOverlay from '@/components/loading-overlay';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-  } from "@/components/ui/select";
+import AppLayout from '@/layouts/app-layout';
+import { type BreadcrumbItem } from '@/types';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Calendar, Droplets, Loader2, MapPin, QrCode, Store as StoreIcon } from 'lucide-react';
+import { useState } from 'react';
 
-interface Store {
+interface StoreOption {
     id: number;
     name: string;
     address: string;
@@ -24,21 +22,29 @@ interface Store {
     contact_email: string;
 }
 
-interface Filter {
+interface FilterOption {
     id: number;
     name: string;
     type: string;
 }
 
 interface Props {
-    stores: Store[];
-    filters: Filter[];
+    stores: StoreOption[];
+    filters: FilterOption[];
 }
 
-export default function Create({ stores, filters }: Props) {
+const breadcrumbs: BreadcrumbItem[] = [
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'QR Code Filter', href: '/FilterQR' },
+    { title: 'Buat QR Baru', href: '/FilterQR/create' },
+];
+
+export default function CreateFilterQR({ stores, filters }: Props) {
+    const [clientErrors, setClientErrors] = useState<{ store_id?: string; filter_id?: string }>({});
+
     const { data, setData, post, processing, errors } = useForm({
-        store_id: '0',
-        filter_id: '0',
+        store_id: '',
+        filter_id: '',
         installation_date: '',
         expiry_date: '',
         notes: '',
@@ -47,283 +53,241 @@ export default function Create({ stores, filters }: Props) {
         contact_email: '',
     });
 
+    const handleStoreChange = (value: string) => {
+        setClientErrors((prev) => ({ ...prev, store_id: undefined }));
+        const selectedStore = stores.find((store) => store.id.toString() === value);
+        setData((prev) => ({
+            ...prev,
+            store_id: value,
+            contact_person: selectedStore?.contact_person || prev.contact_person || '',
+            contact_phone: selectedStore?.contact_phone || prev.contact_phone || '',
+            contact_email: selectedStore?.contact_email || prev.contact_email || '',
+        }));
+    };
+
+    const handleFilterChange = (value: string) => {
+        setClientErrors((prev) => ({ ...prev, filter_id: undefined }));
+        setData('filter_id', value);
+    };
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (data.store_id === '0' || data.filter_id === '0') {
+        const nextErrors: { store_id?: string; filter_id?: string } = {};
+        if (!data.store_id) nextErrors.store_id = 'Silakan pilih lokasi toko terlebih dahulu.';
+        if (!data.filter_id) nextErrors.filter_id = 'Silakan pilih unit filter terlebih dahulu.';
+
+        if (Object.keys(nextErrors).length > 0) {
+            setClientErrors(nextErrors);
             return;
         }
+
         post(route('FilterQR.store'));
     };
 
-    const handleStoreChange = (value: string) => {
-        setData('store_id', value);
-        
-        // Find the selected store
-        const selectedStore = stores.find(store => store.id.toString() === value);
-        
-        // If a store is selected, auto-fill the contact information
-        if (selectedStore) {
-            setData({
-                ...data,
-                store_id: value,
-                contact_person: selectedStore.contact_person || '',
-                contact_phone: selectedStore.contact_phone || '',
-                contact_email: selectedStore.contact_email || ''
-            });
-        }
-    };
-
-    const selectedStore = stores.find(store => store.id.toString() === data.store_id);
-    const selectedFilter = filters.find(filter => filter.id.toString() === data.filter_id);
+    const selectedStore = stores.find((store) => store.id.toString() === data.store_id);
+    const selectedFilter = filters.find((filter) => filter.id.toString() === data.filter_id);
 
     return (
-        <AppLayout>
-            <Head title="Buat QR Code Baru" />
-            <LoadingOverlay isLoading={processing} message="Membuat QR Code..." />
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title="Buat QR Code Filter" />
 
-            <div className="container mx-auto py-6">
-                <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Buat QR Code Baru</h1>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            Buat QR Code baru untuk filter di lokasi tertentu
-                        </p>
-                    </div>
-                </div>
+            <PageHeader
+                title="Buat QR Code Unit Filter Baru"
+                description="Hubungkan unit mesin filtrasi air ke lokasi cabang untuk mencetak label QR pemantauan."
+                backHref={route('FilterQR.index')}
+                backLabel="Kembali ke Daftar QR"
+            />
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <Card className="animate-fade-in">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <form onSubmit={handleSubmit} className="lg:col-span-7">
+                    <Card>
                         <CardHeader>
-                            <CardTitle>Form Pembuatan QR Code</CardTitle>
+                            <CardTitle className="text-base">Konfigurasi Unit & Lokasi</CardTitle>
+                            <CardDescription>Pilih cabang dan tipe filter, lalu tentukan jadwal instalasi serta kedaluwarsa media.</CardDescription>
                         </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleSubmit} className="space-y-6">
-                                <div className="space-y-4">
-                                    <div>
-                                        <Label htmlFor="store_id" className="text-sm font-medium">Toko/Cabang</Label>
-                                        <Select
-                                            value={data.store_id}
-                                            onValueChange={handleStoreChange}
-                                        >
-                                            <SelectTrigger className={errors.store_id ? "border-red-500" : ""}>
-                                                <SelectValue placeholder="Pilih Toko" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="0" disabled>Pilih Toko</SelectItem>
-                                                {stores.map((store) => (
-                                                    <SelectItem key={store.id} value={store.id.toString()}>
-                                                        {store.name} - {store.address}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {errors.store_id && (
-                                            <p className="text-sm text-red-500 mt-1">{errors.store_id}</p>
-                                        )}
-                                    </div>
 
-                                    <div>
-                                        <Label htmlFor="filter_id" className="text-sm font-medium">Filter</Label>
-                                        <Select
-                                            value={data.filter_id}
-                                            onValueChange={(value) => setData('filter_id', value)}
-                                        >
-                                            <SelectTrigger className={errors.filter_id ? "border-red-500" : ""}>
-                                                <SelectValue placeholder="Pilih Filter" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="0" disabled>Pilih Filter</SelectItem>
-                                                {filters.map((filter) => (
-                                                    <SelectItem key={filter.id} value={filter.id.toString()}>
-                                                        {filter.name} - {filter.type}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {errors.filter_id && (
-                                            <p className="text-sm text-red-500 mt-1">{errors.filter_id}</p>
-                                        )}
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div>
-                                            <Label htmlFor="installation_date" className="text-sm font-medium">Tanggal Instalasi</Label>
-                                            <Input
-                                                id="installation_date"
-                                                type="date"
-                                                value={data.installation_date}
-                                                onChange={(e) => setData('installation_date', e.target.value)}
-                                                className={errors.installation_date ? "border-red-500" : ""}
-                                            />
-                                            {errors.installation_date && (
-                                                <p className="text-sm text-red-500 mt-1">{errors.installation_date}</p>
-                                            )}
-                                        </div>
-
-                                        <div>
-                                            <Label htmlFor="expiry_date" className="text-sm font-medium">Tanggal Kadaluarsa</Label>
-                                            <Input
-                                                id="expiry_date"
-                                                type="date"
-                                                value={data.expiry_date}
-                                                onChange={(e) => setData('expiry_date', e.target.value)}
-                                                className={errors.expiry_date ? "border-red-500" : ""}
-                                            />
-                                            {errors.expiry_date && (
-                                                <p className="text-sm text-red-500 mt-1">{errors.expiry_date}</p>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <Label htmlFor="contact_person" className="text-sm font-medium">Nama PIC</Label>
-                                        <Input
-                                            id="contact_person"
-                                            type="text"
-                                            value={data.contact_person}
-                                            onChange={(e) => setData('contact_person', e.target.value)}
-                                            placeholder="Nama penanggung jawab di lokasi"
-                                            className={errors.contact_person ? "border-red-500" : ""}
-                                        />
-                                        {errors.contact_person && (
-                                            <p className="text-sm text-red-500 mt-1">{errors.contact_person}</p>
-                                        )}
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div>
-                                            <Label htmlFor="contact_phone" className="text-sm font-medium">Nomor Telepon PIC</Label>
-                                            <Input
-                                                id="contact_phone"
-                                                type="tel"
-                                                value={data.contact_phone}
-                                                onChange={(e) => setData('contact_phone', e.target.value)}
-                                                placeholder="08xxxxxxxxxx"
-                                                className={errors.contact_phone ? "border-red-500" : ""}
-                                            />
-                                            {errors.contact_phone && (
-                                                <p className="text-sm text-red-500 mt-1">{errors.contact_phone}</p>
-                                            )}
-                                        </div>
-
-                                        <div>
-                                            <Label htmlFor="contact_email" className="text-sm font-medium">Email PIC</Label>
-                                            <Input
-                                                id="contact_email"
-                                                type="email"
-                                                value={data.contact_email}
-                                                onChange={(e) => setData('contact_email', e.target.value)}
-                                                placeholder="email@example.com"
-                                                className={errors.contact_email ? "border-red-500" : ""}
-                                            />
-                                            {errors.contact_email && (
-                                                <p className="text-sm text-red-500 mt-1">{errors.contact_email}</p>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <Label htmlFor="notes" className="text-sm font-medium">Catatan</Label>
-                                        <Textarea
-                                            id="notes"
-                                            value={data.notes}
-                                            onChange={(e) => setData('notes', e.target.value)}
-                                            placeholder="Tambahkan catatan tambahan jika diperlukan"
-                                            className={errors.notes ? "border-red-500" : ""}
-                                        />
-                                        {errors.notes && (
-                                            <p className="text-sm text-red-500 mt-1">{errors.notes}</p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="flex justify-end gap-4">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => window.history.back()}
-                                    >
-                                        Batal
-                                    </Button>
-                                    <Button 
-                                        type="submit" 
-                                        disabled={processing}
-                                        className="bg-blue-600 hover:bg-blue-700 text-white"
-                                    >
-                                        {processing ? (
-                                            <>
-                                                <LoaderCircle className="w-4 h-4 animate-spin mr-2" />
-                                                Memproses...
-                                            </>
-                                        ) : (
-                                            <>
-                                                <QrCode className="w-4 h-4 mr-2" />
-                                                Buat QR Code
-                                            </>
-                                        )}
-                                    </Button>
-                                </div>
-                            </form>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="animate-fade-in">
-                        <CardHeader>
-                            <CardTitle>Preview Informasi</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-4">
-                                {selectedStore && (
-                                    <div className="p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                                        <h3 className="font-medium text-gray-900 dark:text-white mb-2">Informasi Toko</h3>
-                                        <div className="space-y-2 text-sm">
-                                            <p><span className="text-gray-500 dark:text-gray-400">Nama:</span> {selectedStore.name}</p>
-                                            <p><span className="text-gray-500 dark:text-gray-400">Alamat:</span> {selectedStore.address}</p>
-                                            <p><span className="text-gray-500 dark:text-gray-400">PIC:</span> {selectedStore.contact_person}</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {selectedFilter && (
-                                    <div className="p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                                        <h3 className="font-medium text-gray-900 dark:text-white mb-2">Informasi Filter</h3>
-                                        <div className="space-y-2 text-sm">
-                                            <p><span className="text-gray-500 dark:text-gray-400">Nama:</span> {selectedFilter.name}</p>
-                                            <p><span className="text-gray-500 dark:text-gray-400">Tipe:</span> {selectedFilter.type}</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {data.installation_date && (
-                                    <div className="p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                                        <h3 className="font-medium text-gray-900 dark:text-white mb-2">Jadwal</h3>
-                                        <div className="space-y-2 text-sm">
-                                            <p>
-                                                <span className="text-gray-500 dark:text-gray-400">Instalasi:</span>{' '}
-                                                {new Date(data.installation_date).toLocaleDateString('id-ID', {
-                                                    day: 'numeric',
-                                                    month: 'long',
-                                                    year: 'numeric'
-                                                })}
-                                            </p>
-                                            {data.expiry_date && (
-                                                <p>
-                                                    <span className="text-gray-500 dark:text-gray-400">Kadaluarsa:</span>{' '}
-                                                    {new Date(data.expiry_date).toLocaleDateString('id-ID', {
-                                                        day: 'numeric',
-                                                        month: 'long',
-                                                        year: 'numeric'
-                                                    })}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
+                        <CardContent className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="store_id">Cabang / Toko *</Label>
+                                <Select value={data.store_id || undefined} onValueChange={handleStoreChange}>
+                                    <SelectTrigger id="store_id" aria-invalid={Boolean(errors.store_id || clientErrors.store_id)}>
+                                        <SelectValue placeholder="Pilih Cabang" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectGroup>
+                                            {stores.map((store) => (
+                                                <SelectItem key={store.id} value={store.id.toString()}>
+                                                    {store.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectGroup>
+                                    </SelectContent>
+                                </Select>
+                                <InputError message={errors.store_id || clientErrors.store_id} />
                             </div>
+
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="filter_id">Unit Filter Inventori *</Label>
+                                <Select value={data.filter_id || undefined} onValueChange={handleFilterChange}>
+                                    <SelectTrigger id="filter_id" aria-invalid={Boolean(errors.filter_id || clientErrors.filter_id)}>
+                                        <SelectValue placeholder="Pilih Unit Filter" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectGroup>
+                                            {filters.map((filter) => (
+                                                <SelectItem key={filter.id} value={filter.id.toString()}>
+                                                    {filter.name} ({filter.type})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectGroup>
+                                    </SelectContent>
+                                </Select>
+                                <InputError message={errors.filter_id || clientErrors.filter_id} />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="installation_date">Tanggal Instalasi</Label>
+                                <Input
+                                    id="installation_date"
+                                    type="date"
+                                    value={data.installation_date}
+                                    onChange={(e) => setData('installation_date', e.target.value)}
+                                    aria-invalid={Boolean(errors.installation_date)}
+                                />
+                                <InputError message={errors.installation_date} />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="expiry_date">Estimasi Ganti Media / Kedaluwarsa</Label>
+                                <Input
+                                    id="expiry_date"
+                                    type="date"
+                                    value={data.expiry_date}
+                                    onChange={(e) => setData('expiry_date', e.target.value)}
+                                    aria-invalid={Boolean(errors.expiry_date)}
+                                />
+                                <InputError message={errors.expiry_date} />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="contact_person">Nama PIC Cabang</Label>
+                                <Input
+                                    id="contact_person"
+                                    value={data.contact_person}
+                                    onChange={(e) => setData('contact_person', e.target.value)}
+                                    placeholder="Nama penanggung jawab"
+                                />
+                                <InputError message={errors.contact_person} />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="contact_phone">No. Telepon PIC</Label>
+                                <Input
+                                    id="contact_phone"
+                                    value={data.contact_phone}
+                                    onChange={(e) => setData('contact_phone', e.target.value)}
+                                    placeholder="08xxxxxxxxxx"
+                                />
+                                <InputError message={errors.contact_phone} />
+                            </div>
+
+                            <div className="flex flex-col gap-2 sm:col-span-2">
+                                <Label htmlFor="contact_email">Email PIC</Label>
+                                <Input
+                                    id="contact_email"
+                                    type="email"
+                                    value={data.contact_email}
+                                    onChange={(e) => setData('contact_email', e.target.value)}
+                                    placeholder="pic@cabang.co.id"
+                                />
+                                <InputError message={errors.contact_email} />
+                            </div>
+
+                            <div className="flex flex-col gap-2 sm:col-span-2">
+                                <Label htmlFor="notes">Catatan Instalasi</Label>
+                                <Textarea
+                                    id="notes"
+                                    rows={3}
+                                    value={data.notes}
+                                    onChange={(e) => setData('notes', e.target.value)}
+                                    placeholder="Titik penempatan unit (misal: ruang dapur belakang, dekat tandon utama)..."
+                                />
+                                <InputError message={errors.notes} />
+                            </div>
+                        </CardContent>
+
+                        <CardFooter className="flex items-center justify-end gap-3 border-t border-border/60 pt-5">
+                            <Button type="button" variant="outline" asChild disabled={processing}>
+                                <Link href={route('FilterQR.index')}>Batal</Link>
+                            </Button>
+                            <Button type="submit" disabled={processing}>
+                                {processing ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
+                                <span>{processing ? 'Membuat QR...' : 'Generate QR Code'}</span>
+                            </Button>
+                        </CardFooter>
+                    </Card>
+                </form>
+
+                {/* Live Summary Preview Card */}
+                <div className="lg:col-span-5">
+                    <Card className="sticky top-20">
+                        <CardHeader>
+                            <div className="flex items-center justify-between">
+                                <CardTitle className="text-base">Pratinjau Label Unit</CardTitle>
+                                <Badge variant="info">Draft QR</Badge>
+                            </div>
+                            <CardDescription>Ringkasan informasi yang akan ditautkan ke kode QR.</CardDescription>
+                        </CardHeader>
+
+                        <CardContent className="flex flex-col gap-4">
+                            {!selectedStore && !selectedFilter ? (
+                                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/25 px-6 py-10 text-center">
+                                    <QrCode className="mb-2.5 size-10 text-muted-foreground/60" />
+                                    <p className="text-sm font-medium text-foreground">Belum ada unit dipilih</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Pilih cabang dan unit filter di sebelah kiri untuk melihat pratinjau informasi QR.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-muted/25 p-4 text-sm">
+                                    {selectedStore && (
+                                        <div className="flex items-start gap-2.5">
+                                            <StoreIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+                                            <div>
+                                                <p className="font-semibold text-foreground">{selectedStore.name}</p>
+                                                <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                                    <MapPin className="size-3 shrink-0" />
+                                                    <span>{selectedStore.address || 'Alamat belum diisi'}</span>
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {selectedFilter && (
+                                        <div className="flex items-start gap-2.5 border-t border-border/60 pt-3">
+                                            <Droplets className="mt-0.5 size-4 shrink-0 text-primary" />
+                                            <div>
+                                                <p className="font-semibold text-foreground">{selectedFilter.name}</p>
+                                                <p className="text-xs text-muted-foreground">Tipe: {selectedFilter.type}</p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {(data.installation_date || data.expiry_date) && (
+                                        <div className="flex items-start gap-2.5 border-t border-border/60 pt-3 text-xs">
+                                            <Calendar className="mt-0.5 size-4 shrink-0 text-primary" />
+                                            <div className="flex flex-col gap-0.5">
+                                                {data.installation_date && <span>Instalasi: {data.installation_date}</span>}
+                                                {data.expiry_date && <span>Kedaluwarsa: {data.expiry_date}</span>}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
                 </div>
             </div>
         </AppLayout>
     );
-} 
+}

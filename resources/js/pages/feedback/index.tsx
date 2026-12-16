@@ -1,240 +1,321 @@
-import React, { useState, useEffect } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout'; // Sesuaikan path jika berbeda
-import { PageProps, FeedbackData, PaginatedData, OptionType } from '@/types'; // Sesuaikan path
-import { pickBy } from 'lodash'; // Anda mungkin perlu menginstal lodash: npm install lodash @types/lodash
-import { useAppearance } from '@/hooks/use-appearance';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { PaginationBar } from '@/components/pagination-bar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import AppLayout from '@/layouts/app-layout';
+import { type BreadcrumbItem, type FeedbackData, type FeedbackStatus, type FeedbackType, type OptionType, type PageProps, type PaginatedData } from '@/types';
+import { Head, Link, router } from '@inertiajs/react';
+import { Eye, MessageSquarePlus, MessagesSquare, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-// Placeholder untuk ikon, ganti dengan library ikon Anda
-const EditIcon = () => <span className="text-blue-500 hover:text-blue-700">✏️</span>;
-const DeleteIcon = () => <span className="text-red-500 hover:text-red-700">🗑️</span>;
-const ViewIcon = () => <span className="text-green-500 hover:text-green-700">👁️</span>;
+type FeedbackRow = Pick<FeedbackData, 'id' | 'user_id' | 'user' | 'store' | 'comment' | 'type' | 'status' | 'created_at'>;
 
 interface IndexProps extends PageProps {
-    feedbackItems: PaginatedData<FeedbackData>;
+    feedbackItems: PaginatedData<FeedbackRow>;
     filters: Record<string, string>;
     feedbackTypes: OptionType[];
     feedbackStatuses: OptionType[];
+    canCreate: boolean;
+    canModerate: boolean;
 }
 
-export default function Index({ auth, feedbackItems, filters: initialFilters, feedbackTypes, feedbackStatuses }: IndexProps) {
-    const { flash } = usePage<PageProps>().props;
-    const { appearance } = useAppearance();
-    const isDark = appearance === 'dark' || (appearance === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const [filters, setFilters] = useState({
-        search: initialFilters.search || '',
-        type: initialFilters.type || '',
-        status: initialFilters.status || '',
-    });
+const breadcrumbs: BreadcrumbItem[] = [
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Feedback & Tiket', href: '/feedback' },
+];
 
-    const breadcrumbs = [
-        { title: 'Dashboard', href: route('dashboard') },
-        { title: 'Feedback', href: route('feedback.index') },
-    ];
+const TYPE_LABELS: Record<string, string> = {
+    suggestion: 'Saran',
+    complaint: 'Keluhan',
+    praise: 'Apresiasi',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu',
+    in_progress: 'Diproses',
+    resolved: 'Selesai',
+    closed: 'Ditutup',
+};
+
+function getTypeBadge(type: FeedbackType | string) {
+    switch (type) {
+        case 'complaint':
+            return <Badge variant="destructive">{TYPE_LABELS[type] ?? type}</Badge>;
+        case 'praise':
+            return <Badge variant="success">{TYPE_LABELS[type] ?? type}</Badge>;
+        default:
+            return <Badge variant="info">{TYPE_LABELS[type] ?? type}</Badge>;
+    }
+}
+
+function getStatusBadge(status: FeedbackStatus | string) {
+    switch (status) {
+        case 'resolved':
+            return <Badge variant="success">{STATUS_LABELS[status] ?? status}</Badge>;
+        case 'in_progress':
+            return <Badge variant="info">{STATUS_LABELS[status] ?? status}</Badge>;
+        case 'closed':
+            return <Badge variant="secondary">{STATUS_LABELS[status] ?? status}</Badge>;
+        default:
+            return <Badge variant="warning">{STATUS_LABELS[status] ?? status}</Badge>;
+    }
+}
+
+export default function FeedbackIndex({
+    auth,
+    feedbackItems,
+    filters: initialFilters,
+    feedbackTypes = [],
+    feedbackStatuses = [],
+    canCreate,
+    canModerate,
+}: IndexProps) {
+    const [search, setSearch] = useState(initialFilters?.search || '');
+    const [type, setType] = useState(initialFilters?.type || '');
+    const [status, setStatus] = useState(initialFilters?.status || '');
+    const [deleteTarget, setDeleteTarget] = useState<FeedbackRow | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const isFirstRender = useRef(true);
 
     useEffect(() => {
-        // Debounce filter changes
-        const handler = setTimeout(() => {
-            const query = pickBy(filters); // Hanya kirim filter yang ada isinya
-            router.get(route('feedback.index'), query, {
-                preserveState: true,
-                replace: true,
-            });
-        }, 500);
-        return () => clearTimeout(handler);
-    }, [filters]);
-
-    function handleFilterChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
-        const key = e.target.id;
-        const value = e.target.value;
-        setFilters(prevFilters => ({
-            ...prevFilters,
-            [key]: value,
-        }));
-    }
-
-    function resetFilters() {
-        setFilters({ search: '', type: '', status: '' });
-    }
-
-    function handleDelete(feedbackId: number) {
-        if (confirm('Apakah Anda yakin ingin menghapus feedback ini?')) {
-            router.delete(route('feedback.destroy', feedbackId), {
-                preserveScroll: true,
-                onSuccess: () => {
-                    // Bisa tambahkan notifikasi sukses jika flash message tidak cukup
-                },
-            });
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
         }
-    }
+        const timer = setTimeout(() => {
+            router.get(
+                route('feedback.index'),
+                {
+                    search: search.trim() || undefined,
+                    type: type || undefined,
+                    status: status || undefined,
+                },
+                { preserveState: true, preserveScroll: true, replace: true },
+            );
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [search, type, status]);
+
+    const hasFilters = Boolean(search || type || status);
+
+    const resetFilters = () => {
+        setSearch('');
+        setType('');
+        setStatus('');
+    };
+
+    const handleConfirmDelete = () => {
+        if (!deleteTarget) return;
+        setIsDeleting(true);
+        router.delete(route('feedback.destroy', deleteTarget.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setIsDeleting(false);
+                setDeleteTarget(null);
+            },
+        });
+    };
 
     return (
-        <AppLayout
-            user={auth.user}
-            header={<h2 className="font-semibold text-xl text-gray-800 dark:text-gray-200 leading-tight">Daftar Feedback</h2>}
-            breadcrumbs={breadcrumbs}
-        >
-            <Head title="Daftar Feedback" />
+        <AppLayout user={auth?.user} breadcrumbs={breadcrumbs}>
+            <Head title="Feedback & Tiket Layanan" />
 
-            <div className="py-6 md:py-12 bg-gray-100 dark:bg-gray-900">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {flash?.success && (
-                        <div className="mb-4 p-4 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-100 border border-green-300 dark:border-green-700 rounded">
-                            {flash.success}
-                        </div>
-                    )}
-                    {flash?.error && (
-                        <div className="mb-4 p-4 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-100 border border-red-300 dark:border-red-700 rounded">
-                            {flash.error}
-                        </div>
-                    )}
-                    {flash?.message && (
-                        <div className="mb-4 p-4 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-100 border border-blue-300 dark:border-blue-700 rounded">
-                            {flash.message}
-                        </div>
-                    )}
+            <PageHeader
+                title="Feedback & Tiket Layanan"
+                description="Kelola masukan, laporan kendala kualitas air, dan tanggapan tindak lanjut tim operasional."
+                actions={
+                    canCreate ? (
+                        <Button asChild>
+                            <Link href={route('feedback.create')}>
+                                <MessageSquarePlus className="size-4" />
+                                <span>Kirim Feedback</span>
+                            </Link>
+                        </Button>
+                    ) : undefined
+                }
+            />
 
-                    <div className={`${isDark ? 'bg-gray-800' : 'bg-white'} shadow-sm rounded-lg p-6`}>
-                        <div className="mb-6 flex flex-col md:flex-row gap-4 items-center justify-between">
-                            {/* Filter Section */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-                                <input
-                                    type="text"
-                                    id="search"
-                                    value={filters.search}
-                                    onChange={handleFilterChange}
-                                    placeholder="Cari feedback..."
-                                    className="form-input w-full rounded-md shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-300"
-                                />
-                                <select
-                                    id="type"
-                                    value={filters.type}
-                                    onChange={handleFilterChange}
-                                    className="form-select w-full rounded-md shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-300"
-                                >
-                                    <option value="">Semua Tipe</option>
-                                    {feedbackTypes.map(type => (
-                                        <option key={type.value} value={type.value}>{type.label}</option>
-                                    ))}
-                                </select>
-                                <select
-                                    id="status"
-                                    value={filters.status}
-                                    onChange={handleFilterChange}
-                                    className="form-select w-full rounded-md shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-300"
-                                >
-                                    <option value="">Semua Status</option>
-                                    {feedbackStatuses.map(status => (
-                                        <option key={status.value} value={status.value}>{status.label}</option>
-                                    ))}
-                                </select>
-                                <button
-                                    onClick={resetFilters}
-                                    className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-600 rounded-md hover:bg-gray-300 dark:hover:bg-gray-500"
-                                >
-                                    Reset Filter
-                                </button>
-                            </div>
-                            {/* Tombol Tambah hanya jika admin/user yang berhak */}
-                            {/* <Link
-                                href={route('feedback.create')}
-                                className="px-4 py-2 bg-blue-600 text-white font-semibold rounded-md shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                            >
-                                Beri Feedback
-                            </Link> */}
-                        </div>
-
-                        {/* Tabel Feedback */}
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                                <thead className={`${appearance === 'dark' ? 'bg-card text-card-foreground border-border' : 'bg-white text-gray-900 border-gray-200'}`}>
-                                    <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Pengguna</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Komentar</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Tipe</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Status</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Toko</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Tanggal</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {feedbackItems.data.length === 0 && (
-                                        <tr>
-                                            <td colSpan={7} className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 text-center">
-                                                Tidak ada feedback ditemukan.
-                                            </td>
-                                        </tr>
-                                    )}
-                                    {feedbackItems.data.map((item) => (
-                                        <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">{item.user?.name || 'N/A'}</td>
-                                            <td className="px-6 py-4 whitespace-normal text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">
-                                                {item.comment}
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{item.type.replace('_', ' ')}</td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                                <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                                                    item.status === 'new' || item.status === 'pending' ? 'bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-100' :
-                                                    item.status === 'in_progress' ? 'bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-100' :
-                                                    item.status === 'resolved' ? 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100' :
-                                                    item.status === 'closed' ? 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200' : ''
-                                                }`}>
-                                                    {item.status.replace('_', ' ')}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{item.store?.name || 'N/A'}</td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                                                {new Date(item.created_at).toLocaleDateString()}
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                                                <Link href={route('feedback.show', item.id)} title="Lihat Detail" className="text-green-500 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300">
-                                                    <ViewIcon />
-                                                </Link>
-                                                {/* Asumsi hanya admin atau pemilik yang bisa edit/delete */}
-                                                {/* Anda perlu menambahkan logic otorisasi di sini jika perlu di frontend, meski backend sudah meng-handle */}
-                                                <Link href={route('feedback.edit', item.id)} title="Edit Feedback" className="text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
-                                                    <EditIcon />
-                                                </Link>
-                                                <button onClick={() => handleDelete(item.id)} title="Hapus Feedback" className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
-                                                    <DeleteIcon />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        {/* Paginasi */}
-                        <div className="mt-6">
-                            {feedbackItems.links.length > 3 && (
-                                <div className="flex flex-wrap -mb-1">
-                                    {feedbackItems.links.map((link, index) => (
-                                        link.url === null ? (
-                                            <div
-                                                key={index}
-                                                className="mr-1 mb-1 px-4 py-3 text-sm leading-4 text-gray-400 dark:text-gray-600 border rounded"
-                                                dangerouslySetInnerHTML={{ __html: link.label }}
-                                            />
-                                        ) : (
-                                            <Link
-                                                key={index}
-                                                className={`mr-1 mb-1 px-4 py-3 text-sm leading-4 border rounded hover:bg-white dark:hover:bg-gray-700 focus:border-indigo-500 focus:text-indigo-500 dark:focus:border-indigo-700 dark:focus:text-indigo-300 ${
-                                                    link.active ? 'bg-blue-500 text-white dark:bg-blue-600' : 'bg-gray-100 dark:bg-gray-900 text-gray-700 dark:text-gray-300'
-                                                }`}
-                                                href={link.url}
-                                                dangerouslySetInnerHTML={{ __html: link.label }}
-                                                preserveScroll
-                                            />
-                                        )
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+            {/* Filter Bar */}
+            <Card className="py-4">
+                <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+                    <div className="relative lg:col-span-5">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            placeholder="Cari isi pesan, pengirim, atau cabang..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className="pl-9"
+                        />
                     </div>
-                </div>
-            </div>
+
+                    <div className="lg:col-span-3">
+                        <Select value={type || 'all'} onValueChange={(val) => setType(val === 'all' ? '' : val)}>
+                            <SelectTrigger aria-label="Filter tipe feedback">
+                                <SelectValue placeholder="Semua Tipe" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="all">Semua Tipe</SelectItem>
+                                    {feedbackTypes.map((ft) => (
+                                        <SelectItem key={String(ft.value)} value={String(ft.value)}>
+                                            {TYPE_LABELS[String(ft.value)] ?? ft.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="flex items-center gap-2 lg:col-span-4">
+                        <Select value={status || 'all'} onValueChange={(val) => setStatus(val === 'all' ? '' : val)}>
+                            <SelectTrigger aria-label="Filter status feedback">
+                                <SelectValue placeholder="Semua Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="all">Semua Status</SelectItem>
+                                    {feedbackStatuses.map((fs) => (
+                                        <SelectItem key={String(fs.value)} value={String(fs.value)}>
+                                            {STATUS_LABELS[String(fs.value)] ?? fs.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="icon" onClick={resetFilters} aria-label="Reset filter">
+                                <RotateCcw className="size-4" />
+                            </Button>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {feedbackItems.data.length === 0 ? (
+                <EmptyState
+                    icon={MessagesSquare}
+                    title="Belum ada pesan feedback"
+                    description={
+                        hasFilters
+                            ? 'Tidak ditemukan pesan feedback yang sesuai dengan filter pencarian.'
+                            : 'Kirimkan saran, keluhan, atau apresiasi terkait layanan perawatan filter air.'
+                    }
+                    action={
+                        hasFilters ? (
+                            <Button variant="outline" onClick={resetFilters}>
+                                Reset Filter
+                            </Button>
+                        ) : canCreate ? (
+                            <Button asChild>
+                                <Link href={route('feedback.create')}>
+                                    <MessageSquarePlus className="size-4" />
+                                    <span>Kirim Feedback</span>
+                                </Link>
+                            </Button>
+                        ) : undefined
+                    }
+                />
+            ) : (
+                <Card>
+                    <CardContent className="flex flex-col gap-4">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Pesan & Cabang</TableHead>
+                                    <TableHead>Pengirim</TableHead>
+                                    <TableHead>Tipe</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Tanggal</TableHead>
+                                    <TableHead className="text-right">Aksi</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {feedbackItems.data.map((item) => {
+                                    const canDelete = canModerate || auth?.user?.id === item.user_id;
+                                    return (
+                                        <TableRow key={item.id}>
+                                            <TableCell className="max-w-xs whitespace-normal">
+                                                <Link
+                                                    href={route('feedback.show', item.id)}
+                                                    className="line-clamp-2 font-medium text-foreground hover:text-primary hover:underline"
+                                                >
+                                                    {item.comment}
+                                                </Link>
+                                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                                    Cabang: {item.store?.name || 'Umum'}
+                                                </p>
+                                            </TableCell>
+                                            <TableCell className="text-sm text-foreground">{item.user?.name || 'Anonim'}</TableCell>
+                                            <TableCell>{getTypeBadge(item.type)}</TableCell>
+                                            <TableCell>{getStatusBadge(item.status)}</TableCell>
+                                            <TableCell className="text-xs text-muted-foreground">
+                                                {new Date(item.created_at).toLocaleDateString('id-ID', {
+                                                    day: '2-digit',
+                                                    month: 'short',
+                                                    year: 'numeric',
+                                                })}
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                                <div className="inline-flex items-center justify-end gap-1">
+                                                    <Button variant="ghost" size="icon" className="size-8" asChild>
+                                                        <Link href={route('feedback.show', item.id)} aria-label="Lihat detail feedback">
+                                                            <Eye className="size-4" />
+                                                        </Link>
+                                                    </Button>
+                                                    {canModerate && (
+                                                        <Button variant="ghost" size="icon" className="size-8" asChild>
+                                                            <Link href={route('feedback.edit', item.id)} aria-label="Tanggapi feedback">
+                                                                <Pencil className="size-4" />
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                    {canDelete && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                            onClick={() => setDeleteTarget(item)}
+                                                            aria-label="Hapus feedback"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+
+                        <PaginationBar
+                            links={feedbackItems.links}
+                            from={feedbackItems.from}
+                            to={feedbackItems.to}
+                            total={feedbackItems.total}
+                            prevUrl={feedbackItems.prev_page_url}
+                            nextUrl={feedbackItems.next_page_url}
+                        />
+                    </CardContent>
+                </Card>
+            )}
+
+            <ConfirmDeleteDialog
+                open={Boolean(deleteTarget)}
+                onOpenChange={(open) => !open && setDeleteTarget(null)}
+                title="Hapus Feedback?"
+                description="Apakah Anda yakin ingin menghapus pesan feedback ini?"
+                isProcessing={isDeleting}
+                onConfirm={handleConfirmDelete}
+            />
         </AppLayout>
     );
 }
